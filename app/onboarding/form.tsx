@@ -42,11 +42,11 @@ export function OnboardingForm({ email }: Props) {
       </div>
 
       <div className="card p-5">
-        {step(2, "Tambah kamar sekaligus", "Contoh: 101-114 — atau 101, 102, 201. Kosongkan bila nanti di menu Kamar.")}
+        {step(2, "Tambah kamar sekaligus", "Contoh: 101-105 — atau 101, 102, 201. Kosongkan bila nanti di menu Kamar.")}
         <div className="space-y-3">
           <div>
             <label htmlFor="rooms" className="label">Nomor kamar</label>
-            <input id="rooms" name="rooms" className="input" placeholder="101-114" />
+            <input id="rooms" name="rooms" className="input" placeholder="101-105" />
           </div>
           <div>
             <label htmlFor="roomPrice" className="label">Harga sewa per kamar (per bulan)</label>
@@ -58,7 +58,7 @@ export function OnboardingForm({ email }: Props) {
         </div>
       </div>
 
-      <SubmitButton className="btn btn-primary w-full text-lg">Simpan dan buka Hari ini</SubmitButton>
+      <SubmitButton className="btn btn-primary w-full text-lg">Simpan dan buka ringkasan</SubmitButton>
     </ActionForm>
   );
 }

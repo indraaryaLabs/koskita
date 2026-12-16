@@ -1,14 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Brand } from "@/components/brand";
+import { StatusBadge } from "@/components/ui";
 import { sbAdmin, missingEnv } from "@/lib/supabase";
-import { formatRupiah, formatTanggal, todayISO } from "@/lib/constants";
+import { formatRupiah, formatTanggal, invoiceBalance, todayISO } from "@/lib/constants";
 import { displayStatus } from "./portal-helpers";
 import { PortalPayForm, PortalReportForm } from "./portal-client";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  robots: { index: false, follow: false }, // noindex portal (PRD bagian 11)
+  robots: { index: false, follow: false },
+  referrer: "no-referrer",
 };
 
 type PortalData = {
@@ -53,15 +56,15 @@ export default async function PortalPage({ params }: { params: Promise<{ token: 
   }
 
   const today = todayISO();
-  const openInvoices = portal.invoices.filter((i) => i.status !== "paid" && i.paid_idr < i.total_idr);
+  const openInvoices = portal.invoices.filter((i) => i.status !== "paid" && i.status !== "draft" && invoiceBalance(i) > 0);
 
   return (
     <main className="mx-auto max-w-2xl px-4 pb-16 pt-8">
-      <header className="mb-6">
-        <p className="text-sm" style={{ color: "var(--color-ink-muted)" }}>{portal.property?.name ?? "Kos Anda"}</p>
-        <h1 className="text-3xl font-extrabold">
-          Kamar {portal.room?.name ?? "—"} · {portal.tenant.name}
-        </h1>
+      <header className="portal-heading">
+        <Brand />
+        <p className="mb-2 text-sm text-[#dbe9a7]">{portal.property?.name ?? "Portal penghuni"}</p>
+        <h1 className="text-3xl font-extrabold tracking-tight">{portal.tenant.name}</h1>
+        {portal.room && <p className="mt-1 text-sm text-[#d7e7d9]">Kamar {portal.room.name}</p>}
       </header>
 
       <section className="card p-5 mb-2">
@@ -75,7 +78,7 @@ export default async function PortalPage({ params }: { params: Promise<{ token: 
             {portal.payment_methods.map((m, i) => (
               <li key={i}>
                 {m.kind === "qris"
-                  ? "QRIS — pindai di tempat (rusak? tanya pemilik)"
+                  ? "QRIS · Minta kode QR kepada pengelola"
                   : `${m.bank_name ?? "Bank"} ${m.account_no ?? ""} a.n. ${m.account_name ?? ""}`}
               </li>
             ))}
@@ -94,9 +97,10 @@ export default async function PortalPage({ params }: { params: Promise<{ token: 
           {openInvoices.length > 0 ? "Tagihan Anda" : "Tidak ada tagihan yang menunggu"}
         </h2>
         {openInvoices.length > 0 ? (
-          <div className="space-y-4">
+          <div className="space-y-4" role="list">
             {openInvoices.map((inv) => {
               const st = displayStatus(inv, today);
+              const pending = inv.payments.some((payment) => payment.status === "pending");
               return (
                 <div key={inv.id} className="card p-5 space-y-3" role="listitem">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -106,15 +110,7 @@ export default async function PortalPage({ params }: { params: Promise<{ token: 
                         Periode {formatTanggal(inv.period_start)} – {formatTanggal(inv.period_end)} · Jatuh tempo {formatTanggal(inv.due_date)}
                       </p>
                     </div>
-                    <strong
-                      className="badge"
-                      style={{
-                        background: st.tone === "late" ? "var(--color-late-soft)" : "var(--color-due-soft)",
-                        color: st.tone === "late" ? "var(--color-late)" : "var(--color-due)",
-                      }}
-                    >
-                      {st.label}
-                    </strong>
+                    <StatusBadge label={st.label} tone={st.tone} />
                   </div>
 
                   <div className="divide-y" style={{ borderColor: "var(--color-border)" }}>
@@ -122,36 +118,32 @@ export default async function PortalPage({ params }: { params: Promise<{ token: 
                       <div key={it.id} className="flex justify-between py-1 text-sm">
                         <span>{it.description}</span>
                         <span className="money font-semibold">
-                          {it.kind === "discount" ? "−" : ""}
                           {formatRupiah(it.amount_idr)}
                         </span>
                       </div>
                     ))}
-                    <div className="flex justify-between pt-2 font-extrabold text-lg">
+                    {inv.paid_idr > 0 && <div className="flex justify-between gap-2 py-2 text-sm"><span>Pembayaran terverifikasi</span><span>{formatRupiah(inv.paid_idr)}</span></div>}
+                    <div className="flex flex-wrap justify-between gap-2 pt-2 font-extrabold text-lg">
                       <span>Harus dibayar</span>
-                      <span className="money">{formatRupiah(Math.max(inv.total_idr - inv.paid_idr, 0))}</span>
+                      <span className="money">{formatRupiah(invoiceBalance(inv))}</span>
                     </div>
                   </div>
 
-                  {inv.payments.filter((p) => p.status === "pending").length > 0 && (
-                    <p className="text-sm" style={{ color: "var(--color-due)" }}>
-                      Bukti Anda sedang diperiksa pemilik. KWITANSI keluar setelah diterima. ✓
-                    </p>
-                  )}
+                  {pending && <p className="rounded-xl bg-due-soft p-3 text-sm text-due">Bukti Anda sedang diperiksa. Kwitansi tersedia setelah pembayaran diterima.</p>}
                   {inv.payments.filter((p) => p.status === "rejected").map((p) => (
                     <p key={p.id} className="text-sm" style={{ color: "var(--color-late)" }}>
                       Bukti ditolak: {p.reject_reason || "tidak sesuai"} — silakan unggah ulang.
                     </p>
                   ))}
 
-                  <PortalPayForm token={token} invoiceId={inv.id} remaining={inv.total_idr - inv.paid_idr} />
+                  {!pending && <PortalPayForm token={token} invoiceId={inv.id} remaining={invoiceBalance(inv)} allowQris={portal.payment_methods.some((method) => method.kind === "qris")} />}
                 </div>
               );
             })}
           </div>
         ) : (
           <p className="card p-4 text-sm" style={{ color: "var(--color-ink-muted)" }}>
-            Semua tagihan lunas. Terima kasih telah membayar tepat waktu! 🎉
+            {portal.invoices.some((invoice) => invoice.status === "draft") ? "Tagihan berikutnya masih disiapkan." : "Saat ini tidak ada tagihan yang perlu dibayar."}
           </p>
         )}
       </section>
@@ -167,7 +159,7 @@ export default async function PortalPage({ params }: { params: Promise<{ token: 
               .flatMap((i) => i.payments.map((p) => ({ ...p, invoice: i })))
               .sort((a, b) => (a.paid_on < b.paid_on ? 1 : -1))
               .map((p) => (
-                <div key={p.id} className="flex items-center justify-between p-3">
+                <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
                   <div>
                     <p className="font-semibold money">{formatRupiah(p.amount_idr)}</p>
                     <p className="text-xs" style={{ color: "var(--color-ink-muted)" }}>
@@ -180,7 +172,7 @@ export default async function PortalPage({ params }: { params: Promise<{ token: 
                       className="btn btn-ghost"
                       download
                     >
-                      Kwitansi {p.receipt_number}
+                      Unduh kwitansi
                     </a>
                   ) : p.status === "pending" ? (
                     <span className="badge" style={{ background: "var(--color-due-soft)", color: "var(--color-due)" }}>
@@ -188,7 +180,7 @@ export default async function PortalPage({ params }: { params: Promise<{ token: 
                     </span>
                   ) : (
                     <span className="badge" style={{ background: "var(--color-late-soft)", color: "var(--color-late)" }}>
-                      ⏰ Ditolak
+                      Ditolak
                     </span>
                   )}
                 </div>
@@ -215,6 +207,7 @@ export default async function PortalPage({ params }: { params: Promise<{ token: 
 function PortalError({ title, message }: { title: string; message: string }) {
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-5 text-center">
+      <div className="mb-6 flex justify-center"><Brand /></div>
       <h1 className="text-2xl font-extrabold">{title}</h1>
       <p className="mt-2" style={{ color: "var(--color-ink-muted)" }}>{message}</p>
     </main>

@@ -121,8 +121,10 @@ export async function addRoomsAction(formData: FormData) {
 
   const propertyId = String(formData.get("property_id") ?? "");
   const rawNames = String(formData.get("names") ?? "");
+  const floor = Number(formData.get("floor") ?? 1);
   const price = Number(String(formData.get("price_idr") ?? "").replace(/[^\d]/g, "")) || 0;
   if (!propertyId) return fail("Pilih properti.");
+  if (!Number.isInteger(floor) || floor < 0 || floor > 100) return fail("Masukkan lantai antara 0 dan 100.");
 
   const names = expandRoomNames(rawNames);
   if (names.length === 0) return fail("Tulis nomor kamar, contoh: 101-110.");
@@ -141,6 +143,7 @@ export async function addRoomsAction(formData: FormData) {
     names.map((name) => ({
       property_id: propertyId,
       name,
+      floor,
       price_idr: price,
     })),
   );
@@ -276,7 +279,7 @@ export async function addTenantAction(formData: FormData) {
     // undo tenant supaya tidak yatim
     await client.from("tenants").delete().eq("id", tenant.id);
     if (leaseErr.code === "23B01") {
-      return fail("Kamar ini sudah ada penghuni aktif. Tutup kontrap sebelum mengisi.");
+      return fail("Kamar ini sudah ada penghuni aktif. Akhiri kontrak sebelum mengisi.");
     }
     return fail("Gagal membuat kontrak: " + leaseErr.message);
   }
@@ -303,6 +306,7 @@ export async function addTenantAction(formData: FormData) {
 
   revalidatePath("/penghuni");
   revalidatePath("/kamar");
+  revalidatePath("/");
   return ok({ tenant_id: tenant.id, portal_token: tenant.portal_token });
 }
 
@@ -444,8 +448,9 @@ export async function verifyPaymentAction(formData: FormData) {
       ? { status: "verified" as const }
       : { status: "rejected" as const, reject_reason: rejectReason || "Bukti tidak sesuai" };
 
-  const { error } = await client.from("payments").update(patch).eq("id", paymentId);
+  const { data, error } = await client.from("payments").update(patch).eq("id", paymentId).eq("status", "pending").select("id").maybeSingle();
   if (error) return fail(error.message);
+  if (!data) return fail("Bukti ini sudah diproses atau tidak dapat diakses.");
   revalidatePath("/tagihan");
   revalidatePath("/");
   return ok();

@@ -11,8 +11,8 @@ export const dynamic = "force-dynamic";
 export default async function LaporanPage() {
   const ctx = await getOwnerContext();
   const client = await sb();
-  if (!client || !ctx?.org) {
-    return <OwnerShell title="Laporan" requireOrg={false}><></></OwnerShell>;
+  if (!client || !ctx?.org || ctx.org.role !== "owner") {
+    return <OwnerShell title="Laporan" caretakerAllowed={false}><></></OwnerShell>;
   }
 
   const today = todayISO();
@@ -24,7 +24,7 @@ export default async function LaporanPage() {
   const current = series[series.length - 1];
   if (!current) {
     return (
-      <OwnerShell title="Laporan" requireOrg={false}>
+      <OwnerShell title="Laporan" caretakerAllowed={false}>
         <EmptyState title="Belum ada data" description="Laporan muncul setelah tagihan dan pembayaran mulai terekam." />
       </OwnerShell>
     );
@@ -33,7 +33,7 @@ export default async function LaporanPage() {
   const occupancyPct = Math.round(current.occupancy * 100);
 
   return (
-    <OwnerShell title="Laporan">
+    <OwnerShell title="Laporan" description="Pantau arus kas, hunian, dan umur tunggakan.">
       <div className="max-w-4xl space-y-6">
         <section className="grid gap-3 md:grid-cols-4" aria-label="Ringkasan bulan ini">
           <div className="card p-4">
@@ -61,7 +61,7 @@ export default async function LaporanPage() {
 
         <section aria-labelledby="agingH" className="max-w-4xl">
           <h2 id="agingH" className="mb-2 text-lg font-extrabold">Tunggakan menurut umur</h2>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid gap-3 sm:grid-cols-3">
             <div className="card p-4">
               <p className="label-muted">0–30 hari</p>
               <Money value={aging.buckets.b30} size="lg" tone="due" />
@@ -78,7 +78,7 @@ export default async function LaporanPage() {
           {aging.details.length > 0 && (
             <div className="card mt-3 divide-y" style={{ borderColor: "var(--color-border)" }}>
               {aging.details.slice(0, 12).map(({ row, days }) => (
-                <div key={row.invoice_id} className="flex items-center justify-between p-3 text-sm">
+                <div key={row.invoice_id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
                   <span>
                     {row.tenant_name} · Kamar {row.room_name} · {row.number}
                   </span>

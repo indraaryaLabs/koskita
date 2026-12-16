@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -71,9 +72,9 @@ export const PLAN_LIMITS: Record<string, { rooms: number; properties: number; ca
 };
 
 /** Kumpulan semua konteks yang dibutuhkan setiap halaman pemilik. Null jika belum login / belum punya org. */
-export async function getOwnerContext(): Promise<
+export const getOwnerContext = cache(async (): Promise<
   { user: Profile; org: OrgContext | null } | null
-> {
+> => {
   const client = await sb();
   if (!client) return null;
   const {
@@ -85,6 +86,7 @@ export async function getOwnerContext(): Promise<
     .from("org_members")
     .select("role, organization:organizations!inner(id, name, plan, plan_expires_at)")
     .eq("user_id", user.id)
+    .order("org_id")
     .limit(1);
 
   type Row = {
@@ -109,4 +111,4 @@ export async function getOwnerContext(): Promise<
       caretakerAccount: limits.caretaker,
     },
   };
-}
+});

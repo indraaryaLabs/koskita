@@ -6,7 +6,7 @@ import { addTenantAction, importTenantsAction } from "@/app/actions";
 
 type RoomMinimal = { id: string; name: string };
 
-export function AddTenantSection() {
+export function AddTenantSection({ roomId }: { roomId?: string }) {
   const [rooms, setRooms] = useState<RoomMinimal[]>([]);
 
   useEffect(() => {
@@ -17,7 +17,7 @@ export function AddTenantSection() {
   }, []);
 
   return (
-    <div className="card p-5">
+    <div id="tambah-penghuni" className="card scroll-mt-4 p-5">
       <h2 className="text-lg font-extrabold mb-3">Tambah penghuni</h2>
 
       {rooms.length === 0 ? (
@@ -43,7 +43,7 @@ export function AddTenantSection() {
               </div>
               <div>
                 <label htmlFor="troom" className="label">Kamar</label>
-                <select id="troom" name="room_id" className="input" required defaultValue="">
+                <select id="troom" name="room_id" className="input" required defaultValue={rooms.some((room) => room.id === roomId) ? roomId : ""}>
                   <option value="" disabled>Pilih kamar</option>
                   {rooms.map((r) => (
                     <option key={r.id} value={r.id}>{r.name}</option>

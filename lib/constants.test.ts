@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { formatRupiah, formatTanggal, invoiceDisplay, todayISO } from "./constants";
+import { invoiceBalance, formatRupiah, formatTanggal, invoiceDisplay, todayISO } from "./constants";
 
 /** Intl id-ID memakai spasi non-break (U+00A0) — rapikan agar perbandingan stabil lintas mesin. */
 const norm = (s: string) => s.replaceAll("\u00a0", "");
@@ -71,5 +71,17 @@ describe("invoiceDisplay — kata sehari-hari sesuai PRD", () => {
 describe("todayISO", () => {
   it("berformat YYYY-MM-DD", () => {
     expect(todayISO()).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+});
+
+
+describe("invoiceBalance", () => {
+  it("uses the stored total, including any existing fee, once", () => {
+    const invoice = { total_idr: 1_050_000, paid_idr: 250_000, late_fee_idr: 50_000 };
+    expect(invoiceBalance(invoice)).toBe(800_000);
+  });
+
+  it("shows zero when a payment exceeds the invoice total", () => {
+    expect(invoiceBalance({ total_idr: 100_000, paid_idr: 110_000 })).toBe(0);
   });
 });

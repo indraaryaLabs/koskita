@@ -1,13 +1,7 @@
 import type { Metadata, Viewport } from "next";
-import { Plus_Jakarta_Sans } from "next/font/google";
+import "@fontsource-variable/plus-jakarta-sans";
 import { Toaster } from "sonner";
 import "./globals.css";
-
-const jakarta = Plus_Jakarta_Sans({
-  subsets: ["latin"],
-  variable: "--font-jakarta",
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   title: "KosKita — Kelola kos Anda dengan tenang",
@@ -17,7 +11,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#faf7f2",
+  themeColor: [{ media: "(prefers-color-scheme: light)", color: "#f5f6f0" }, { media: "(prefers-color-scheme: dark)", color: "#131a17" }],
   width: "device-width",
   initialScale: 1,
 };
@@ -26,7 +20,7 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="id" className={jakarta.variable}>
+    <html lang="id">
       <body className="min-h-dvh">
         {children}
         <Toaster style={{ background: "var(--color-surface)", color: "var(--color-ink)" }} />

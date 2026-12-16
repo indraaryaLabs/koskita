@@ -38,9 +38,11 @@ export async function POST(req: NextRequest, route: { params: Promise<{ token: s
         : error.message.includes("TAGIHAN_TIDAK_SESUAI")
           ? "Tagihan sudah lunas atau sudah ada bukti menunggu."
           : error.message.includes("NOMINAL_TIDAK_VALID")
-            ? "Nominal harus lebih dari 0."
-            : "Gagal menyimpan bukti.";
-    return NextResponse.json({ ok: false, error: friendly, detail: error.message }, { status: 400 });
+            ? "Nominal harus lebih dari 0 dan tidak melebihi sisa tagihan."
+            : error.message.includes("BUKTI_TIDAK_VALID")
+              ? "Lampiran tidak dapat digunakan. Unggah ulang bukti."
+              : "Gagal menyimpan bukti.";
+    return NextResponse.json({ ok: false, error: friendly }, { status: 400 });
   }
   return NextResponse.json({ ok: true, payment_id: id });
 }

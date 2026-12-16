@@ -1,3 +1,4 @@
+import { Brand } from "@/components/brand";
 import { redirect } from "next/navigation";
 import { getOwnerContext, missingEnv, sb } from "@/lib/supabase";
 import { OnboardingForm } from "./form";
@@ -17,9 +18,10 @@ export default async function OnboardingPage() {
 
   return (
     <main className="mx-auto max-w-xl px-5 py-10">
+      <Brand className="mb-7" />
       <h1 className="mb-2 text-3xl font-extrabold">Siapkan kos Anda</h1>
       <p className="mb-6" style={{ color: "var(--color-ink-muted)" }}>
-        Kurang dari 10 menit sampai layar “Hari ini” berisi tagihan nyata.
+        Isi profil kos dan tambahkan kamar yang akan dikelola.
       </p>
       <OnboardingForm email={ctx.user.email} />
     </main>
