@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowUpRight, BookOpen, ChevronDown, DoorOpen, Ellipsis, LogOut, ReceiptText, UsersRound } from "lucide-react";
+import { ArrowUpRight, BookOpen, ChartNoAxesCombined, ChevronDown, DoorOpen, Ellipsis, LogOut, ReceiptText, UsersRound } from "lucide-react";
 import { Brand } from "@/components/brand";
 
 const ledger = { href: "/", label: "Buku kas", icon: BookOpen };
@@ -10,7 +10,7 @@ const invoices = { href: "/tagihan", label: "Tagihan", icon: ReceiptText };
 const rooms = { href: "/kamar", label: "Kamar", icon: DoorOpen };
 const tenants = { href: "/penghuni", label: "Penghuni", icon: UsersRound };
 const more = { href: "/lainnya", label: "Lainnya", icon: Ellipsis };
-const reports = { href: "/laporan", label: "Laporan" };
+const reports = { href: "/laporan", label: "Laporan", icon: ChartNoAxesCombined };
 const morePaths = ["/kerusakan", "/pengeluaran", "/pengaturan", "/checkout", "/paket"];
 const demoItems = [ledger, invoices, rooms].map((item) => ({ ...item, href: item.href === "/" ? "/demo" : `/demo${item.href}` }));
 
@@ -43,7 +43,7 @@ export function WorkspaceNav({ workspace, email, demo, caretaker }: { workspace?
       <div className="workspace-bar-inner">
         <Brand href={demo ? "/demo" : "/"} />
         <nav aria-label="Menu utama" className="workspace-nav">
-          {items.map(({ href, label }) => <Link key={href} href={href} aria-current={currentLink(path, href)}>{label}</Link>)}
+          {items.map(({ href, label, icon: Icon }) => <Link key={href} href={href} aria-current={currentLink(path, href)}><Icon size={16} strokeWidth={1.8} aria-hidden />{label}</Link>)}
         </nav>
         {demo ? <Link className="demo-entry" href="/login?mode=daftar">Buat akun <ArrowUpRight size={15} aria-hidden /></Link> : email ? (
           <details className="workspace-account" key={path}>

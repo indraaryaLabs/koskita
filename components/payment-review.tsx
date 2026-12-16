@@ -1,14 +1,15 @@
 import { ChevronDown } from "lucide-react";
 import { formatRupiah } from "@/lib/constants";
 
-export function PaymentReview({ title, detail, amount, children }: {
+export function PaymentReview({ id, title, detail, amount, children }: {
+  id: string;
   title: string;
   detail: string;
   amount: number;
   children: React.ReactNode;
 }) {
   return (
-    <article>
+    <article id={`bukti-${id}`}>
       <details className="proof-entry">
         <summary>
           <div><strong>{title}</strong><p>{detail}</p></div>

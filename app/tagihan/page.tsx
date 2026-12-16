@@ -93,7 +93,7 @@ export default async function TagihanPage({ searchParams }: { searchParams: Prom
 function ProofCard({ item, proofUrl, owner }: { item: PendingRow; proofUrl?: string; owner: boolean }) {
   const method = item.method === "transfer" ? "Transfer" : item.method === "qris" ? "QRIS" : "Tunai";
   return (
-    <PaymentReview title={item.invoice.lease?.tenant?.name ?? item.invoice.number}
+    <PaymentReview id={item.id} title={item.invoice.lease?.tenant?.name ?? item.invoice.number}
       detail={`Kamar ${item.invoice.lease?.room?.name ?? "—"} · ${method} · ${formatTanggal(item.paid_on)}`}
       amount={item.amount_idr}>
       <Link className="text-action" href={`/tagihan/${item.invoice.id}`}>Tagihan {item.invoice.number}</Link>

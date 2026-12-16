@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowDownLeft, ArrowRight, ArrowUpRight, ChevronDown, CircleCheck, MessageCircle } from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronRight, CircleCheck, Clock3, MessageCircle } from "lucide-react";
 import { StatusBadge } from "@/components/ui";
 import { RemindButton } from "@/components/remind-button";
 import { formatRupiah, formatTanggal, invoiceBalance } from "@/lib/constants";
@@ -16,12 +16,10 @@ export type AttentionRow = {
   reminder?: { url: string; template: string };
 };
 
-const monthFormat = new Intl.DateTimeFormat("id-ID", { month: "long", year: "numeric", timeZone: "UTC" });
+const monthFormat = new Intl.DateTimeFormat("id-ID", { month: "long", timeZone: "UTC" });
 const dayFormat = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", timeZone: "UTC" });
 
-function money(value: number | null) {
-  return value === null ? "—" : formatRupiah(value);
-}
+export type ReviewRow = { id: string; tenant: string; room: string; amount: number };
 
 function CashChart({ days, caretaker }: { days: CashDay[] | null; caretaker: boolean }) {
   if (!days) return <p className="cash-chart-state">Arus kas belum dapat dimuat.</p>;
@@ -30,7 +28,6 @@ function CashChart({ days, caretaker }: { days: CashDay[] | null; caretaker: boo
 
   return (
     <div className="cash-chart">
-      <div className="cash-chart-axis" aria-hidden="true"><span>{formatRupiah(ceiling)}</span><span>Rp0</span></div>
       <ul className="cash-bars" aria-hidden="true">
         {days.map(({ day, income, expense }, index) => (
           <li key={day} style={{ "--bar-delay": `${index * 28}ms` } as React.CSSProperties}>
@@ -38,7 +35,7 @@ function CashChart({ days, caretaker }: { days: CashDay[] | null; caretaker: boo
               <span className="cash-bar cash-in" style={{ height: `${income / ceiling * 100}%` }} />
               {!caretaker && <span className="cash-bar cash-out" style={{ height: `${expense / ceiling * 100}%` }} />}
             </div>
-            <span>{dayFormat.format(new Date(day))}</span>
+            <span>{Number(day.slice(-2))}</span>
           </li>
         ))}
       </ul>
@@ -54,70 +51,47 @@ function CashChart({ days, caretaker }: { days: CashDay[] | null; caretaker: boo
 }
 
 export function Dashboard({
-  today, monthIncome, monthExpense, cashDays, openBalance, pendingCount, occupied, totalRooms,
-  roomsByState, rows, invoiceHref = "/tagihan", roomHref = "/kamar", preview = false, caretaker = false,
+  today, monthIncome, monthExpense, cashDays, openBalance, reviewRows, pendingCount,
+  rows, lateCount, upcomingCount, invoiceHref = "/tagihan", preview = false, caretaker = false,
 }: {
   today: string;
   monthIncome: number | null;
   monthExpense: number | null;
   cashDays: CashDay[] | null;
   openBalance: number;
+  reviewRows: ReviewRow[];
   pendingCount: number | null;
-  occupied: number;
-  totalRooms: number;
-  roomsByState: { name: string; count: number; color: string }[];
   rows: AttentionRow[];
+  lateCount: number;
+  upcomingCount: number;
   invoiceHref?: string;
-  roomHref?: string;
   preview?: boolean;
   caretaker?: boolean;
 }) {
+  const reviewHref = `${invoiceHref}?lihat=bukti`;
   const net = monthIncome === null || monthExpense === null ? null : monthIncome - monthExpense;
   return (
     <div className="dashboard">
       <section className="cash-panel card" aria-labelledby="cash-title">
-        <div className="cash-panel-top">
-          <div>
-            <h2 id="cash-title">{caretaker ? "Pemasukan bulan ini" : "Arus kas bersih"}</h2>
-            <p className="cash-figure money">{money(caretaker ? monthIncome : net)}</p>
-          </div>
-          <time dateTime={today.slice(0, 7)}>{monthFormat.format(new Date(today))}</time>
+        <div className="cash-summary">
+          <h2 id="cash-title">Penerimaan <time dateTime={today.slice(0, 7)}>{monthFormat.format(new Date(today))}</time></h2>
+          <p className="cash-figure money">{monthIncome === null ? "—" : formatRupiah(monthIncome)}</p>
+          {!caretaker && <dl className="cash-totals">
+            <div><dt>Pengeluaran tercatat</dt><dd className="money">{monthExpense === null ? "—" : formatRupiah(monthExpense)}</dd></div>
+            <div><dt>Arus kas bersih</dt><dd className="money">{net === null ? "—" : formatRupiah(net)}</dd></div>
+          </dl>}
+          {monthIncome !== null && monthIncome > 0 && <StatusBadge label="Penerimaan terverifikasi" tone="paid" />}
         </div>
-        {!caretaker && <dl className="cash-totals">
-          <div><dt><ArrowDownLeft size={15} className="cash-in-icon" aria-hidden /> Pemasukan</dt><dd className="money">{money(monthIncome)}</dd></div>
-          <div><dt><ArrowUpRight size={15} className="cash-out-icon" aria-hidden /> Pengeluaran</dt><dd className="money">{money(monthExpense)}</dd></div>
-        </dl>}
-        <div className="cash-chart-heading"><h3>7 hari terakhir</h3>{!caretaker && <p><span className="cash-in" /> Masuk <span className="cash-out" /> Keluar</p>}</div>
-        <CashChart days={cashDays} caretaker={caretaker} />
+        <div className="cash-chart-panel">
+          <div className="cash-chart-heading"><h3>{caretaker ? "Penerimaan 7 hari" : "Arus kas · 7 hari"}</h3><p><span className="cash-in" /> Masuk {!caretaker && <><span className="cash-out" /> Keluar</>}</p></div>
+          <CashChart days={cashDays} caretaker={caretaker} />
+        </div>
       </section>
-
-      <div className="dashboard-side">
-        <section className="watch-panel card" aria-labelledby="watch-title">
-          <h2 id="watch-title">Perlu dicek</h2>
-          <Link className="watch-row" href={`${invoiceHref}?lihat=bukti`}>
-            <span>Bukti menunggu verifikasi</span><strong className={pendingCount ? "watch-pending money" : "money"}>{pendingCount ?? "—"}</strong><ArrowUpRight size={15} aria-hidden />
-          </Link>
-          <Link className="watch-row" href={invoiceHref}>
-            <span>Sisa tagihan</span><strong className="money">{formatRupiah(openBalance)}</strong><ArrowUpRight size={15} aria-hidden />
-          </Link>
-        </section>
-        <section className="occupancy-card card" aria-labelledby="occupancy-title">
-          <h2 id="occupancy-title">Status kamar</h2>
-          <div className="occupancy-data"><strong className="money">{occupied}<small> / {totalRooms}</small></strong><span>kamar terisi</span></div>
-          <div className="occupancy-bar" aria-hidden="true">
-            {roomsByState.map((item) => item.count > 0 && <span key={item.name} style={{ flexGrow: item.count, background: item.color }} />)}
-          </div>
-          <ul className="occupancy-legend">
-            {roomsByState.map((item) => <li key={item.name}><span style={{ background: item.color }} />{item.name}<strong>{item.count}</strong></li>)}
-          </ul>
-          <Link className="text-action" href={roomHref}>Lihat kamar <ArrowRight size={16} aria-hidden /></Link>
-        </section>
-      </div>
 
       <section className="attention-card card" aria-labelledby="attention-title">
         <div className="attention-header">
-          <div><h2 id="attention-title">Tagihan yang perlu ditagih</h2><p>Terlambat atau jatuh tempo dalam 3 hari.</p></div>
-          <Link href={invoiceHref} className="text-action">Semua tagihan <ArrowRight size={16} aria-hidden /></Link>
+          <div><h2 id="attention-title">Daftar tagihan</h2><p>Sisa tagihan berjalan <strong className="money">{formatRupiah(openBalance)}</strong></p></div>
+          <Link href={invoiceHref} className="text-action">Lihat semua <ArrowRight size={16} aria-hidden /></Link>
         </div>
         {rows.length ? (
           <div className="ledger-table">
@@ -131,14 +105,42 @@ export function Dashboard({
                   <strong className="attention-money money">{formatRupiah(row.balance)}</strong>
                   <div className="attention-actions">
                     {row.reminder && !preview && <RemindButton waUrl={row.reminder.url} invoiceId={row.id} template={row.reminder.template} className="icon-button" ><MessageCircle size={17} aria-hidden /><span className="sr-only">Ingatkan {row.tenant} via WhatsApp</span></RemindButton>}
-                    <Link className="icon-button" href={preview ? `${invoiceHref}#tagihan-${row.id}` : `${invoiceHref}/${row.id}`} aria-label={`Rincian tagihan ${row.tenant}`}><ArrowUpRight size={17} aria-hidden /></Link>
+                    <Link className="icon-button" href={preview ? `${invoiceHref}#tagihan-${row.id}` : `${invoiceHref}/${row.id}`} aria-label={`Rincian tagihan ${row.tenant}`}><ChevronRight size={17} aria-hidden /></Link>
                   </div>
                 </li>
               ))}
             </ul>
           </div>
-        ) : <p className="attention-empty"><CircleCheck size={19} aria-hidden /> Tidak ada tagihan yang perlu ditindaklanjuti hari ini.</p>}
+        ) : <p className="attention-empty"><CircleCheck size={19} aria-hidden /> Tidak ada tagihan berjalan.</p>}
       </section>
+
+      <div className="dashboard-side">
+        <section className="card" aria-labelledby="review-title">
+          <header className="dashboard-panel-heading">
+            <div><h2 id="review-title">Pembayaran perlu diperiksa</h2><p>{pendingCount === null ? "Antrean belum dapat dimuat" : `${pendingCount} pembayaran menunggu verifikasi`}</p></div>
+            <Link className="text-action" href={reviewHref}>Lihat antrean <ChevronRight size={15} aria-hidden /></Link>
+          </header>
+          {reviewRows.length > 0 && <ul className="review-list">
+            {reviewRows.map((row) => <li key={row.id}>
+              <Link href={`${reviewHref}#bukti-${row.id}`}>
+                <div><strong>{row.tenant}</strong><p>Kamar {row.room}</p></div>
+                <strong className="money">{formatRupiah(row.amount)}</strong>
+                <ChevronRight size={15} aria-hidden />
+              </Link>
+            </li>)}
+          </ul>}
+        </section>
+        <section className="card" aria-labelledby="reminder-title">
+          <header className="dashboard-panel-heading">
+            <div><h2 id="reminder-title">Pengingat WhatsApp</h2><p>Tindak lanjut tagihan berjalan</p></div>
+          </header>
+          <dl className="reminder-overview">
+            <div><dt><Clock3 size={15} aria-hidden /> Jatuh tempo dalam 3 hari</dt><dd className="money">{upcomingCount}</dd></div>
+            <div><dt><MessageCircle size={15} aria-hidden /> Terlambat</dt><dd className="money">{lateCount}</dd></div>
+          </dl>
+          {!preview && <p className="reminder-note">Buka WhatsApp dari baris tagihan untuk mengirim pengingat.</p>}
+        </section>
+      </div>
     </div>
   );
 }
@@ -154,13 +156,4 @@ export function makeAttentionRow(row: { invoice_id: string; tenant_name: string;
     tone: difference < 0 ? "late" : "due",
     label: difference < 0 ? `Telat ${-difference} hari` : difference === 0 ? "Hari ini" : `${difference} hari lagi`,
   };
-}
-
-export function roomStates(rooms: { status: string }[]) {
-  return [
-    { status: "terisi", name: "Terisi", color: "var(--cash-in)" },
-    { status: "kosong", name: "Kosong", color: "var(--color-border)" },
-    { status: "dipesan", name: "Dipesan", color: "var(--cash-out)" },
-    { status: "perbaikan", name: "Perbaikan", color: "var(--color-late)" },
-  ].map(({ status, name, color }) => ({ name, color, count: rooms.filter((room) => room.status === status).length }));
 }
