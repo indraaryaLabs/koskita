@@ -18,3 +18,9 @@ export const demoInvoices = [
   { invoice_id: "3", tenant_name: names[2], room_name: "103", due_date: "2026-12-17", total_idr: 1_200_000, paid_idr: 500_000 },
   { invoice_id: "4", tenant_name: names[8], room_name: "201", due_date: "2026-12-19", total_idr: 1_500_000, paid_idr: 0 },
 ];
+
+
+export const demoProofs = [
+  { id: "b1", tenant: names[0], room: "101", amount: 1_250_000, invoiceId: "1" },
+  { id: "b2", tenant: names[2], room: "103", amount: 700_000, invoiceId: "3" },
+];

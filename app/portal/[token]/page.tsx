@@ -59,12 +59,12 @@ export default async function PortalPage({ params }: { params: Promise<{ token: 
   const openInvoices = portal.invoices.filter((i) => i.status !== "paid" && i.status !== "draft" && invoiceBalance(i) > 0);
 
   return (
-    <main className="mx-auto max-w-2xl px-4 pb-16 pt-8">
+    <main className="workspace-motion mx-auto max-w-2xl px-4 pb-16 pt-8">
       <header className="portal-heading">
         <Brand />
-        <p className="mb-2 text-sm text-[#dbe9a7]">{portal.property?.name ?? "Portal penghuni"}</p>
+        <p className="mb-2 text-sm text-ink-muted">{portal.property?.name ?? "Portal penghuni"}</p>
         <h1 className="text-3xl font-extrabold tracking-tight">{portal.tenant.name}</h1>
-        {portal.room && <p className="mt-1 text-sm text-[#d7e7d9]">Kamar {portal.room.name}</p>}
+        {portal.room && <p className="mt-1 text-sm text-ink-muted">Kamar {portal.room.name}</p>}
       </header>
 
       <section className="card p-5 mb-2">

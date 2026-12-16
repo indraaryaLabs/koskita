@@ -14,7 +14,7 @@
     "db:test": "supabase migration up --local"
   },
   "dependencies": {
-    "@fontsource-variable/plus-jakarta-sans": "5.3.1",
+    "@fontsource-variable/dm-sans": "5.3.1",
     "@react-pdf/renderer": "^4.3.1",
     "@supabase/ssr": "^0.6.1",
     "@supabase/supabase-js": "^2.49.0",

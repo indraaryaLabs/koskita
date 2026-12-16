@@ -31,7 +31,7 @@ export function RoomBrowser({ entries }: { entries: RoomEntry[] }) {
       </div>
       <p className="sr-only" aria-live="polite">{results.length} kamar ditampilkan</p>
       {floors.map((floor) => (
-        <section className="room-floor" key={floor} aria-labelledby={`floor-${floor}`}>
+        <section className="room-floor" key={`${status}-${floor}`} aria-labelledby={`floor-${floor}`}>
           <h2 id={`floor-${floor}`}>Lantai {floor}</h2>
           <div className="rooms-grid">{results.filter((room) => room.floor === floor).map((room) => <div key={room.id}>{room.card}</div>)}</div>
         </section>

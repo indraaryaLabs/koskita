@@ -1,12 +1,20 @@
 "use client";
 
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend, CartesianGrid } from "recharts";
-import { formatRupiah, formatTanggal } from "@/lib/constants";
+import { useSyncExternalStore } from "react";
+import { formatRupiah } from "@/lib/constants";
 
 type Point = { month: string; income: number; expense: number };
 
-/** Warna dari token desain — bukan warna bawaan recharts. */
+const motionQuery = "(prefers-reduced-motion: reduce)";
+const monthLabel = new Intl.DateTimeFormat("id-ID", { month: "short", timeZone: "UTC" });
+function subscribeToMotion(callback: () => void) {
+  const preference = window.matchMedia(motionQuery);
+  preference.addEventListener("change", callback);
+  return () => preference.removeEventListener("change", callback);
+}
 export function MonthlyChart({ data }: { data: Point[] }) {
+  const reduceMotion = useSyncExternalStore(subscribeToMotion, () => window.matchMedia(motionQuery).matches, () => true);
   return (
     <div style={{ width: "100%", height: 260 }} role="img" aria-label="Grafik pemasukan dan pengeluaran 12 bulan terakhir">
       <ResponsiveContainer>
@@ -14,7 +22,7 @@ export function MonthlyChart({ data }: { data: Point[] }) {
           <CartesianGrid stroke="var(--color-border)" vertical={false} />
           <XAxis
             dataKey="month"
-            tickFormatter={(m: string) => formatTanggal(`${m}-01`).replace(/([0-9]) /, "$1 ")}
+            tickFormatter={(m: string) => monthLabel.format(new Date(`${m}-01`))}
             stroke="var(--color-ink-muted)"
             fontSize={12}
           />
@@ -34,8 +42,8 @@ export function MonthlyChart({ data }: { data: Point[] }) {
             }}
           />
           <Legend />
-          <Bar name="Pemasukan" dataKey="income" fill="var(--color-paid)" radius={[6, 6, 0, 0]} />
-          <Bar name="Pengeluaran" dataKey="expense" fill="var(--color-due)" radius={[6, 6, 0, 0]} />
+          <Bar name="Pemasukan" dataKey="income" fill="var(--cash-in)" radius={[3, 3, 0, 0]} isAnimationActive={!reduceMotion} animationDuration={450} />
+          <Bar name="Pengeluaran" dataKey="expense" fill="var(--cash-out)" radius={[3, 3, 0, 0]} isAnimationActive={!reduceMotion} animationDuration={450} />
         </BarChart>
       </ResponsiveContainer>
     </div>

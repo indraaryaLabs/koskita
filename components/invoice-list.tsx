@@ -16,10 +16,11 @@ export type InvoiceListRow = {
 export function InvoiceList({ rows }: { rows: InvoiceListRow[] }) {
   return (
     <div className="card invoice-list overflow-hidden">
+      <div className="invoice-columns" aria-hidden="true"><span>Penghuni dan tagihan</span><span>Nominal dan status</span></div>
       {rows.map(({ id, title, detail, amount, label, tone, href }) => {
         const content = <>
           <div><strong>{title}</strong><p>{detail}</p></div>
-          <div className="invoice-amount"><strong>{formatRupiah(amount)}</strong><StatusBadge label={label} tone={tone} /></div>
+          <div className="invoice-amount money"><strong>{formatRupiah(amount)}</strong><StatusBadge label={label} tone={tone} /></div>
           <ArrowUpRight size={17} className={href ? "text-primary" : "invisible"} aria-hidden />
         </>;
         return href ? <Link className="invoice-row" id={`tagihan-${id}`} href={href} key={id}>{content}</Link> : <div className="invoice-row" id={`tagihan-${id}`} key={id}>{content}</div>;
@@ -37,7 +38,7 @@ export const invoiceTabs = [
 
 export function InvoiceTabs({ view, path, pending }: { view: string; path: string; pending: number }) {
   return (
-    <nav className="filter-pills mb-5" aria-label="Filter tagihan">
+    <nav className="invoice-tabs" aria-label="Filter tagihan">
       {invoiceTabs.map(({ value, label }) => (
         <Link key={value} href={value ? `${path}?lihat=${value}` : path} aria-current={view === value ? "page" : undefined}>
           {label}{value === "bukti" && pending > 0 && <span>{pending}</span>}
