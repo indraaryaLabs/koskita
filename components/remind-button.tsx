@@ -1,5 +1,7 @@
 "use client";
 
+import { Copy, MessageCircle } from "lucide-react";
+import { buildWaLink } from "@/lib/data";
 import { toast } from "sonner";
 import { openWindowSafe } from "@/lib/open";
 
@@ -49,15 +51,29 @@ export function CopyButton({ url, className }: { url: string; className?: string
   async function onClick(e: React.MouseEvent<HTMLButtonElement>) {
     e.preventDefault();
     try {
-      await navigator.clipboard.writeText(url);
+      await navigator.clipboard.writeText(new URL(url, window.location.origin).href);
       toast.success("Tautan portal tersalin.");
     } catch {
-      toast.error("Tidak bisa menyalin. Salin manual dari kolom.");
+      toast.error("Tautan belum bisa disalin. Coba lagi.");
     }
   }
   return (
     <button type="button" onClick={onClick} className={className}>
-      Salin tautan
+      <Copy size={16} aria-hidden /> Salin tautan
     </button>
+  );
+}
+
+
+export function PortalLinkActions({ token, phone }: { token: string; phone?: string | null }) {
+  const path = `/portal/${token}`;
+  return (
+    <div className="flex flex-wrap gap-2">
+      <CopyButton url={path} className="btn btn-ghost" />
+      {phone && <button className="btn btn-ghost" type="button" onClick={() => {
+        const url = new URL(path, window.location.origin).href;
+        openWindowSafe(buildWaLink(phone, `Halo, ini tautan portal penghuni untuk cek tagihan, bukti bayar, dan kwitansi: ${url}`));
+      }}><MessageCircle size={16} aria-hidden /> Kirim WhatsApp</button>}
+    </div>
   );
 }

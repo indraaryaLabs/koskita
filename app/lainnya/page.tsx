@@ -2,18 +2,18 @@ import Link from "next/link";
 import { OwnerShell } from "@/components/owner-shell";
 import { getOwnerContext } from "@/lib/supabase";
 import {
-  Users,
+  ChartNoAxesCombined,
   Wallet,
   Wrench,
   DoorOpen,
   Settings,
   CreditCard,
-  ShieldCheck,
+
   LogOut,
 } from "lucide-react";
 
 const menu = [
-  { href: "/penghuni", label: "Penghuni & kontrak", icon: Users },
+  { href: "/laporan", label: "Laporan", icon: ChartNoAxesCombined, ownerOnly: true },
   { href: "/pengeluaran", label: "Pengeluaran", icon: Wallet, ownerOnly: true },
   { href: "/kerusakan", label: "Laporan kerusakan", icon: Wrench },
   { href: "/checkout", label: "Check-out & deposit", icon: DoorOpen },
@@ -37,12 +37,7 @@ export default async function LainnyaPage() {
             </Link>
           ))}
 
-        <div className="card p-4 text-sm" style={{ color: "var(--color-ink-muted)" }}>
-          <ShieldCheck size={22} aria-hidden /> <strong>Privasi</strong> — KTP penghuni opsional
-          dan tersimpan terlindungi; dihapus otomatis 30 hari setelah check-out.
-        </div>
-
-        <form action="/signout" className="card p-4">
+        <form method="post" action="/signout" className="card p-4">
           <button className="btn btn-ghost w-full">
             <LogOut size={18} aria-hidden /> Keluar
           </button>

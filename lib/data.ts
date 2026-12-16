@@ -1,4 +1,4 @@
-import { invoiceDisplay, type InvoiceStatus } from "@/lib/constants";
+import { invoiceBalance, invoiceDisplay, type InvoiceStatus } from "@/lib/constants";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 /* Query di sini selalu dilindungi RLS; token portal tidak menembus apa pun di file ini. */
@@ -14,20 +14,23 @@ export type PropertyRow = {
   rules_text: string;
 };
 
-export async function getPrimaryProperty(client: SupabaseClient): Promise<PropertyRow | null> {
-  const { data } = await client
-    .from("properties")
-    .select("id, org_id, name, code, address, type, billing_settings, rules_text")
-    .limit(1)
-    .maybeSingle();
-  return (data as PropertyRow) ?? null;
-}
-
-export async function listProperties(client: SupabaseClient): Promise<PropertyRow[]> {
-  const { data } = await client
+export async function getPrimaryProperty(client: SupabaseClient, orgId?: string): Promise<PropertyRow | null> {
+  const query = client
     .from("properties")
     .select("id, org_id, name, code, address, type, billing_settings, rules_text")
     .order("created_at");
+  if (orgId) query.eq("org_id", orgId);
+  const { data } = await query.limit(1).maybeSingle();
+  return (data as PropertyRow) ?? null;
+}
+
+export async function listProperties(client: SupabaseClient, orgId?: string): Promise<PropertyRow[]> {
+  const query = client
+    .from("properties")
+    .select("id, org_id, name, code, address, type, billing_settings, rules_text")
+    .order("created_at");
+  if (orgId) query.eq("org_id", orgId);
+  const { data } = await query;
   return (data as PropertyRow[]) ?? [];
 }
 
@@ -46,18 +49,23 @@ export type TodayRow = {
   tenant_token: string;
   room_name: string;
   late_fee_idr: number;
+  property_name?: string;
+  property_id?: string;
 };
 
-export async function listOpenInvoices(client: SupabaseClient): Promise<TodayRow[]> {
-  const { data, error } = await client
+export async function listOpenInvoices(client: SupabaseClient, orgId?: string): Promise<TodayRow[]> {
+  const query = client
     .from("invoices")
     .select(
-      `id, lease_id, number, due_date, total_idr, paid_idr, status, late_fee_idr,
+      `id, property_id, lease_id, number, due_date, total_idr, paid_idr, status, late_fee_idr,
+       property:properties!inner(name, org_id),
        lease:leases!inner(tenant:tenants!inner(name, phone_e164, portal_token), room:rooms!inner(name))`,
     )
     .neq("status", "draft")
     .neq("status", "paid")
     .order("due_date");
+  if (orgId) query.eq("property.org_id", orgId);
+  const { data, error } = await query;
 
   if (error) {
     console.error("listOpenInvoices", error.message);
@@ -69,6 +77,8 @@ export async function listOpenInvoices(client: SupabaseClient): Promise<TodayRow
     const room = lease?.room as Record<string, unknown> | null;
     return {
       invoice_id: i.id as string,
+      property_id: i.property_id as string,
+      property_name: (i.property as { name: string } | null)?.name,
       lease_id: i.lease_id as string,
       number: i.number as string,
       due_date: i.due_date as string,
@@ -118,32 +128,38 @@ export type RoomOverview = {
   status: "kosong" | "terisi" | "dipesan" | "perbaikan";
   tenant_name: string | null;
   tenant_token: string | null;
+  tenant_phone?: string | null;
   invoice_status: { label: string; tone: string } | null;
 };
 
-export async function listRoomOverview(client: SupabaseClient, today: string): Promise<RoomOverview[]> {
-  const { data: rooms } = await client
+export async function listRoomOverview(client: SupabaseClient, today: string, orgId?: string): Promise<RoomOverview[]> {
+  const roomQuery = client
     .from("rooms")
-    .select("id, name, floor, room_type, price_idr, facilities, under_maintenance")
+    .select("id, name, floor, room_type, price_idr, facilities, under_maintenance, property:properties!inner(org_id)")
     .order("name");
+  if (orgId) roomQuery.eq("property.org_id", orgId);
+  const { data: rooms } = await roomQuery;
+  if (!rooms?.length) return [];
 
   const { data: leases } = await client
     .from("leases")
-    .select("id, room_id, status, start_date, tenant:tenants(name, portal_token, id)")
-    .eq("status", "active");
+    .select("id, room_id, status, start_date, tenant:tenants(name, portal_token, phone_e164)")
+    .eq("status", "active")
+    .in("room_id", rooms.map((room) => room.id));
 
-  const { data: invoices } = await client
+  const { data: invoices } = leases?.length ? await client
     .from("invoices")
     .select("id, lease_id, due_date, status, total_idr, paid_idr")
     .neq("status", "draft")
-    .order("due_date", { ascending: false });
+    .in("lease_id", leases.map((lease) => lease.id))
+    .order("due_date", { ascending: false }) : { data: [] };
 
   type RawLease = {
     id: string;
     room_id: string;
     status: string;
     start_date: string;
-    tenant: { name: string; portal_token: string; id: string }[] | { name: string; portal_token: string; id: string } | null;
+    tenant: { name: string; portal_token: string; phone_e164: string }[] | { name: string; portal_token: string; phone_e164: string } | null;
   };
   type RawInvoice = {
     id: string;
@@ -186,11 +202,13 @@ export async function listRoomOverview(client: SupabaseClient, today: string): P
 
     let tenantName: string | null = null;
     let tenantToken: string | null = null;
+    let tenantPhone: string | null = null;
     let invoiceStatus: RoomOverview["invoice_status"] = null;
     if (lease) {
-      const t = lease.tenant as unknown as { name: string; portal_token: string } | null;
+      const t = Array.isArray(lease.tenant) ? lease.tenant[0] : lease.tenant;
       tenantName = t?.name ?? null;
       tenantToken = t?.portal_token ?? null;
+      tenantPhone = t?.phone_e164 ?? null;
       const invs = byLease.get(lease.id as string) ?? [];
       const current = invs.find(
         (i) =>
@@ -220,6 +238,7 @@ export async function listRoomOverview(client: SupabaseClient, today: string): P
       status,
       tenant_name: tenantName,
       tenant_token: tenantToken,
+      tenant_phone: tenantPhone,
       invoice_status: invoiceStatus,
     };
   });
@@ -278,7 +297,7 @@ export async function arrearsAging(client: SupabaseClient, today: string) {
     if (r.paid_idr >= r.total_idr) continue;
     const days = Math.round((todayMs - Date.parse(r.due_date + "T00:00:00Z")) / 86400000);
     if (days <= 0) continue; // jatuh tempo belum tiba
-    const unpaid = r.total_idr - r.paid_idr;
+    const unpaid = invoiceBalance(r);
     if (days <= 30) buckets.b30 += unpaid;
     else if (days <= 60) buckets.b60 += unpaid;
     else buckets.bmore += unpaid;

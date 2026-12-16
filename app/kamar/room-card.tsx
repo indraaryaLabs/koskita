@@ -1,73 +1,38 @@
 import Link from "next/link";
+import { ChevronDown, DoorOpen, Hammer, Plus } from "lucide-react";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { StatusBadge } from "@/components/ui";
 import { toggleMaintenanceAction } from "@/app/actions";
-import { CopyButton } from "@/components/remind-button";
-import { formatRupiah } from "@/lib/constants";
-import { buildWaLink, type RoomOverview } from "@/lib/data";
-import { Hammer, UserRound, MessageCircle, Plus } from "lucide-react";
+import { PortalLinkActions } from "@/components/remind-button";
+import { formatRupiah, ROOM_STATUS_LABEL } from "@/lib/constants";
+import type { RoomOverview } from "@/lib/data";
 
-export function RoomCard({ room }: { room: RoomOverview }) {
-  const statusText =
-    room.status === "terisi" ? "Terisi" : room.status === "kosong" ? "Kosong" : room.status === "dipesan" ? "Dipesan (kontrak mulai nanti)" : "Perbaikan";
+const tones = { terisi: "paid", kosong: "vacant", dipesan: "due", perbaikan: "late" } as const;
 
+export function RoomCard({ room, preview = false }: { room: RoomOverview; preview?: boolean }) {
   return (
-    <details className="card p-4" name={`room-${room.id}`}>
-      <summary className="cursor-pointer list-none">
-        <div className="flex items-center justify-between">
-          <span className="text-xl font-extrabold money">{room.name}</span>
-          <StatusBadge
-            label={room.invoice_status?.label ?? statusText}
-            tone={(room.under_maintenance
-              ? "late"
-              : (room.invoice_status?.tone ?? (room.status === "terisi" ? "paid" : "vacant"))) as "paid" | "due" | "late" | "draft" | "vacant"}
-          />
+    <details className="card room-tile">
+      <summary>
+        <div className="room-tile-top">
+          <span className="metric-icon"><DoorOpen size={19} aria-hidden /></span>
+          <StatusBadge label={ROOM_STATUS_LABEL[room.status]} tone={tones[room.status]} />
         </div>
-        <p className="mt-1 text-sm" style={{ color: "var(--color-ink-muted)" }}>
-          {statusText}
-          {room.tenant_name ? ` · ${room.tenant_name}` : ""}
-        </p>
-        <p className="mt-1 text-sm font-semibold money">{formatRupiah(room.price_idr)}/bln</p>
+        <div className="room-tile-main">
+          <div><h3>Kamar {room.name}</h3><p>{room.tenant_name || room.room_type || "Belum ada penghuni"}</p></div>
+          <ChevronDown size={18} aria-hidden />
+        </div>
+        <div className="room-tile-price">{formatRupiah(room.price_idr)} <span>/ bulan</span></div>
       </summary>
-
-      <div className="mt-4 space-y-3 border-t pt-3 text-sm" style={{ borderColor: "var(--color-border)" }}>
-        {room.tenant_token && (
-          <div>
-            <p className="font-semibold flex items-center gap-2">
-              <UserRound size={16} aria-hidden /> Portal penghuni
-            </p>
-            <div className="mt-1 flex flex-wrap gap-2">
-              <CopyButton url={`/portal/${room.tenant_token}`} className="btn btn-ghost" />
-              {room.tenant_name && (
-                <a
-                  href={buildWaLink("", `Portal sewa kamar ${room.name}: /portal/${room.tenant_token}`)}
-                  className="btn btn-ghost"
-                >
-                  <MessageCircle size={16} aria-hidden /> Kirim tautan
-                </a>
-              )}
-            </div>
-          </div>
-        )}
-
-        {!room.tenant_name ? (
-          <Link href={`/penghuni?kamar=${encodeURIComponent(room.name)}`} className="btn btn-ghost">
-            <Plus size={16} aria-hidden /> isi penghuni
-          </Link>
-        ) : null}
-
-        <ActionForm action={toggleMaintenanceAction} className="flex">
+      <div className="room-tile-details">
+        {room.invoice_status && <p>Tagihan terakhir · {room.invoice_status.label}</p>}
+        {room.facilities.length > 0 && <p>{room.facilities.join(" · ")}</p>}
+        {!preview && room.tenant_token && <PortalLinkActions token={room.tenant_token} phone={room.tenant_phone} />}
+        {!preview && room.status === "kosong" && <Link href={`/penghuni?kamar=${encodeURIComponent(room.id)}#tambah-penghuni`} className="btn btn-primary"><Plus size={16} aria-hidden /> Isi penghuni</Link>}
+        {!preview && <ActionForm action={toggleMaintenanceAction}>
           <input type="hidden" name="id" value={room.id} />
           <input type="hidden" name="to" value={(!room.under_maintenance).toString()} />
-          <SubmitButton className="btn btn-ghost w-full">
-            <Hammer size={16} aria-hidden />
-            {room.under_maintenance ? "Selesai perbaikan" : "Tandai Perbaikan"}
-          </SubmitButton>
-        </ActionForm>
-
-        <div className="text-xs" style={{ color: "var(--color-ink-muted)" }}>
-          {room.facilities.length > 0 ? `Fasilitas: ${room.facilities.join(", ")}` : "Fasilitas tidak dicatat."}
-        </div>
+          <SubmitButton className="btn btn-ghost"><Hammer size={16} aria-hidden /> {room.under_maintenance ? "Selesai perbaikan" : "Tandai perbaikan"}</SubmitButton>
+        </ActionForm>}
       </div>
     </details>
   );

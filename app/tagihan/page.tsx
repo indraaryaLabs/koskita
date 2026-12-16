@@ -1,202 +1,120 @@
 import Link from "next/link";
+import { FileText } from "lucide-react";
 import { OwnerShell } from "@/components/owner-shell";
-import { StatusBadge, EmptyState, Money } from "@/components/ui";
+import { EmptyState, Money } from "@/components/ui";
 import { ActionForm, SubmitButton } from "@/components/action-form";
-import { getOwnerContext, sb, sbAdmin } from "@/lib/supabase";
+import { InvoiceList, InvoiceTabs, invoiceTabs } from "@/components/invoice-list";
+import { getOwnerContext, sb } from "@/lib/supabase";
 import { listOpenInvoices, displayFor } from "@/lib/data";
 import { verifyPaymentAction } from "@/app/actions";
-import { formatTanggal, todayISO } from "@/lib/constants";
-import { CheckCircle2, XCircle } from "lucide-react";
+import { formatTanggal, invoiceBalance, todayISO } from "@/lib/constants";
 
 export const dynamic = "force-dynamic";
 
+type LeaseRow = { tenant: { name: string } | null; room: { name: string } | null };
 type PendingRow = {
-  id: string;
-  amount_idr: number;
-  paid_on: string;
-  method: string;
-  proof_path: string | null;
-  invoice: {
-    number: string;
-    due_date: string;
-    total_idr: number;
-    paid_idr: number;
-    lease: { tenant: { name: string }; room: { name: string } };
-  };
+  id: string; amount_idr: number; paid_on: string; method: string; proof_path: string | null;
+  invoice: { id: string; number: string; lease: LeaseRow | null };
 };
+type InvoiceRow = { id: string; number: string; due_date: string; total_idr: number; lease: LeaseRow | null };
 
-type DraftRow = {
-  id: string;
-  number: string;
-  due_date: string;
-  total_idr: number;
-  lease: { tenant: { name: string } | null; room: { name: string } | null };
-};
-
-export default async function TagihanPage() {
+export default async function TagihanPage({ searchParams }: { searchParams: Promise<{ lihat?: string; halaman?: string }> }) {
   const ctx = await getOwnerContext();
   const client = await sb();
-  if (!client || !ctx?.org) {
-    return (
-      <OwnerShell title="Tagihan" requireOrg={false}>
-        <></>
-      </OwnerShell>
-    );
-  }
+  if (!client || !ctx?.org) return <OwnerShell title="Tagihan">{null}</OwnerShell>;
 
+  const params = await searchParams;
+  const view = invoiceTabs.find((tab) => tab.value === params.lihat)?.value ?? "";
+  const page = /^\d{1,5}$/.test(params.halaman ?? "") ? Math.max(1, Number(params.halaman)) : 1;
+  const pageSize = 40;
+  const orgId = ctx.org.orgId;
   const today = todayISO();
-  const [rows, pendingRes, draftsRes] = await Promise.all([
-    listOpenInvoices(client),
-    client
-      .from("payments")
-      .select(
-        `id, amount_idr, paid_on, method, status, proof_path,
-         invoice:invoices(number, due_date, total_idr, paid_idr,
-           lease:leases(tenant:tenants(name), room:rooms(name)))`,
-      )
-      .eq("status", "pending")
-      .order("created_at", { ascending: false }),
-    client
-      .from("invoices")
-      .select(
-        `id, number, due_date, total_idr,
-         lease:leases(tenant:tenants(name), room:rooms(name))`,
-      )
-      .eq("status", "draft")
-      .order("due_date"),
+  const owner = ctx.org.role === "owner";
+  const pendingQuery = client.from("payments")
+    .select("id, amount_idr, paid_on, method, proof_path, invoice:invoices!inner(id, number, property:properties!inner(org_id), lease:leases(tenant:tenants(name), room:rooms(name)))", { count: "exact", head: view !== "bukti" })
+    .eq("status", "pending")
+    .eq("invoice.property.org_id", orgId);
+  if (view === "bukti") pendingQuery.order("created_at", { ascending: false }).range((page - 1) * pageSize, page * pageSize - 1);
+  const [open, pending, other] = await Promise.all([
+    view === "" ? listOpenInvoices(client, orgId) : [],
+    pendingQuery,
+    ["draft", "lunas"].includes(view) ? client.from("invoices")
+      .select("id, number, due_date, total_idr, property:properties!inner(org_id), lease:leases(tenant:tenants(name), room:rooms(name))", { count: "exact" })
+      .eq("property.org_id", orgId).eq("status", view === "draft" ? "draft" : "paid")
+      .order("due_date", { ascending: view === "draft" }).order("id")
+      .range((page - 1) * pageSize, page * pageSize - 1) : null,
   ]);
 
-  const pendingRows = (pendingRes.data ?? []) as unknown as PendingRow[];
-
-  // Signed URL bukti berumur pendek (maks 10 menit) — PRD bagian 10
+  const pendingRows = (pending.data ?? []) as unknown as PendingRow[];
   const proofUrls = new Map<string, string>();
-  const admin = sbAdmin();
-  for (const p of pendingRows.filter((x) => x.proof_path)) {
-    if (!admin) break;
-    const { data } = await admin.storage.from("private-files").createSignedUrl(p.proof_path as string, 600);
-    if (data) proofUrls.set(p.id, data.signedUrl);
+  if (pendingRows.some((row) => row.proof_path)) {
+    const paths = [...new Set(pendingRows.flatMap((row) => row.proof_path ? [row.proof_path] : []))];
+    const { data } = await client.storage.from("private-files").createSignedUrls(paths, 600);
+    for (const proof of data ?? []) if (proof.path && proof.signedUrl) proofUrls.set(proof.path, proof.signedUrl);
   }
-
-  const draftRows = (draftsRes.data ?? []) as unknown as DraftRow[];
+  const invoices = (other?.data ?? []) as unknown as InvoiceRow[];
+  const rows = view === "" ? open.map((row) => ({
+    id: row.invoice_id, title: row.tenant_name,
+    detail: `Kamar ${row.room_name} · ${row.number} · ${formatTanggal(row.due_date)}`,
+    amount: invoiceBalance(row), href: `/tagihan/${row.invoice_id}`, ...displayFor(row, today),
+  })) : invoices.map((row) => ({
+    id: row.id, title: row.lease?.tenant?.name || row.number,
+    detail: `Kamar ${row.lease?.room?.name ?? "—"} · ${row.number} · ${formatTanggal(row.due_date)}`,
+    amount: row.total_idr, href: `/tagihan/${row.id}`,
+    label: view === "draft" ? "Menunggu meteran" : "Lunas",
+    tone: view === "draft" ? "draft" as const : "paid" as const,
+  }));
+  const total = view === "bukti" ? pending.count : other?.count;
+  const failed = view === "bukti" ? pending.error : other?.error;
 
   return (
-    <OwnerShell title="Tagihan">
-      <section aria-labelledby="perluDicekH" className="mb-8 max-w-4xl">
-        <h2 id="perluDicekH" className="mb-2 text-lg font-extrabold">Perlu dicek ({pendingRows.length})</h2>
-        {pendingRows.length === 0 ? (
-          <EmptyState
-            title="Tidak ada bukti menunggu"
-            description="Bukti bayar dari portal penghuni tampil di sini untuk Anda terima atau tolak."
-          />
-        ) : (
-          <div className="grid gap-3 md:grid-cols-2" role="list">
-            {pendingRows.map((p) => (
-              <ProofCard key={p.id} p={p} proofUrl={proofUrls.get(p.id) ?? null} />
-            ))}
-          </div>
-        )}
-      </section>
-
-      <section aria-labelledby="terbukaH" className="max-w-4xl">
-        <h2 id="terbukaH" className="mb-2 text-lg font-extrabold">Tagihan belum lunas ({rows.length})</h2>
-        {rows.length === 0 ? (
-          <EmptyState title="Semua lunas" description="Tagihan terbit otomatis H-7 sebelum jatuh tempo tiap penghuni." />
-        ) : (
-          <div className="card divide-y" style={{ borderColor: "var(--color-border)" }}>
-            {rows.map((r) => {
-              const d = displayFor(r, today);
-              return (
-                <Link
-                  key={r.invoice_id}
-                  href={`/tagihan/${r.invoice_id}`}
-                  className="flex items-center justify-between gap-3 p-4"
-                >
-                  <div>
-                    <p className="font-bold">{r.tenant_name}</p>
-                    <p className="text-sm" style={{ color: "var(--color-ink-muted)" }}>
-                      Kamar {r.room_name} · {r.number} · Jatuh tempo {formatTanggal(r.due_date)}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <Money value={r.total_idr - r.paid_idr + r.late_fee_idr} size="md" tone={d.tone as "paid" | "due" | "late"} />
-                    <div className="mt-1">
-                      <StatusBadge label={d.label} tone={d.tone as "paid"} />
-                    </div>
-                  </div>
-                </Link>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      {draftRows.length > 0 && (
-        <section aria-labelledby="draftH" className="mt-8 max-w-4xl">
-          <h2 id="draftH" className="mb-2 text-lg font-extrabold">
-            Perlu dilengkapi — isi meteran listrik ({draftRows.length})
-          </h2>
-          <div className="card divide-y" style={{ borderColor: "var(--color-border)" }}>
-            {draftRows.map((dr) => (
-              <Link key={dr.id} href={`/tagihan/${dr.id}`} className="flex items-center justify-between p-4">
-                <span className="font-semibold">
-                  {dr.lease?.tenant?.name} · Kamar {dr.lease?.room?.name}
-                </span>
-                <StatusBadge label="Draft — tunggu meteran" tone="draft" />
-              </Link>
-            ))}
-          </div>
-        </section>
+    <OwnerShell title="Tagihan" description="Periksa bukti bayar, pantau tagihan berjalan, dan buka riwayat pelunasan.">
+      <InvoiceTabs view={view} path="/tagihan" pending={pending.count ?? 0} />
+      {failed ? <EmptyState title="Tagihan belum dapat dimuat" description="Muat ulang halaman untuk mencoba lagi." /> : view === "bukti" ? (
+        pendingRows.length ? <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {pendingRows.map((item) => <ProofCard key={item.id} item={item} owner={owner} proofUrl={proofUrls.get(item.proof_path || "")} />)}
+        </div> : <EmptyState title="Tidak ada bukti menunggu" description="Bukti yang dikirim dari portal penghuni akan muncul di sini." />
+      ) : rows.length ? <InvoiceList rows={rows} /> : (
+        <EmptyState title={view === "lunas" ? "Belum ada tagihan lunas" : view === "draft" ? "Tidak ada draf" : "Tidak ada tagihan terbuka"}
+          description={page > 1 ? "Kembali ke halaman sebelumnya untuk melihat tagihan." : "Tagihan baru muncul mengikuti jadwal kontrak dan aturan tempat kos."} />
       )}
+      {view && (page > 1 || page * pageSize < (total ?? 0)) && <nav aria-label="Halaman tagihan" className="mt-4 flex flex-wrap items-center gap-2">
+        {page > 1 && <Link className="btn btn-ghost" href={`?lihat=${view}&halaman=${page - 1}`}>Sebelumnya</Link>}
+        <span className="text-sm text-ink-muted">Halaman {page}</span>
+        {page * pageSize < (total ?? 0) && <Link className="btn btn-ghost" href={`?lihat=${view}&halaman=${page + 1}`}>Berikutnya</Link>}
+      </nav>}
     </OwnerShell>
   );
 }
 
-function ProofCard({ p, proofUrl }: { p: PendingRow; proofUrl: string | null }) {
-  const methodLabel = p.method === "transfer" ? "Transfer" : p.method === "qris" ? "QRIS" : "Tunai";
+function ProofCard({ item, proofUrl, owner }: { item: PendingRow; proofUrl?: string; owner: boolean }) {
+  const method = item.method === "transfer" ? "Transfer" : item.method === "qris" ? "QRIS" : "Tunai";
   return (
-    <div className="card p-4 space-y-3" role="listitem">
-      <div className="flex items-start justify-between">
-        <div>
-          <p className="font-bold">{p.invoice.lease.tenant.name}</p>
-          <p className="text-sm" style={{ color: "var(--color-ink-muted)" }}>
-            Kamar {p.invoice.lease.room.name} · {p.invoice.number} · {methodLabel} {formatTanggal(p.paid_on)}
-          </p>
-        </div>
+    <article className="card space-y-3 p-4">
+      <div>
+        <Link className="font-extrabold text-primary" href={`/tagihan/${item.invoice.id}`}>{item.invoice.lease?.tenant?.name ?? item.invoice.number}</Link>
+        <p className="text-sm text-ink-muted">Kamar {item.invoice.lease?.room?.name ?? "—"} · {method} · {formatTanggal(item.paid_on)}</p>
       </div>
-      <Money value={p.amount_idr} size="lg" tone="due" />
-
-      {proofUrl ? (
-        proofUrl.endsWith(".pdf") ? (
-          <a href={proofUrl} target="_blank" rel="noreferrer" className="btn btn-ghost w-full">
-            Buka bukti (PDF)
-          </a>
-        ) : (
-          <a href={proofUrl} target="_blank" rel="noreferrer">
-            <img src={proofUrl} alt={`Bukti bayar dari ${p.invoice.lease.tenant.name}`} className="w-full rounded-xl border" style={{ borderColor: "var(--color-border)" }} />
-          </a>
-        )
-      ) : (
-        <p className="text-sm" style={{ color: "var(--color-ink-muted)" }}>Bukti dicatat langsung (tunai).</p>
-      )}
-
-      <div className="grid grid-cols-2 gap-2">
-        <ActionForm action={verifyPaymentAction} successMessage="Kwitansi terbit otomatis.">
-          <input type="hidden" name="payment_id" value={p.id} />
+      <Money value={item.amount_idr} size="lg" />
+      {proofUrl ? <a href={proofUrl} target="_blank" rel="noreferrer" className="btn btn-ghost w-full"><FileText size={17} aria-hidden /> Buka bukti bayar</a> :
+        <p className="text-sm text-ink-muted">{item.proof_path ? "Bukti belum bisa dibuka. Muat ulang halaman." : "Tidak ada lampiran bukti."}</p>}
+      {owner && (!item.proof_path || proofUrl) && <>
+        <ActionForm action={verifyPaymentAction} successMessage="Pembayaran terverifikasi. Kwitansi tersedia.">
+          <input type="hidden" name="payment_id" value={item.id} />
           <input type="hidden" name="decision" value="verify" />
-          <SubmitButton className="btn btn-primary w-full">
-            <CheckCircle2 size={18} aria-hidden /> Terima
-          </SubmitButton>
+          <SubmitButton className="btn btn-primary w-full">Verifikasi pembayaran</SubmitButton>
         </ActionForm>
-        <ActionForm action={verifyPaymentAction} successMessage="Bukti ditolak. Penghuni bisa melihat alasannya.">
-          <input type="hidden" name="payment_id" value={p.id} />
-          <input type="hidden" name="decision" value="reject" />
-          <label className="sr-only" htmlFor={`reason-${p.id}`}>Alasan penolakan</label>
-          <input id={`reason-${p.id}`} name="reject_reason" className="input mb-2" placeholder="Alasan ditolak (terlihat penghuni)" required />
-          <SubmitButton className="btn btn-ghost w-full">
-            <XCircle size={18} aria-hidden /> Tolak
-          </SubmitButton>
-        </ActionForm>
-      </div>
-    </div>
+        <details className="rounded-xl border border-border p-3">
+          <summary className="cursor-pointer text-sm font-bold text-late">Tolak bukti</summary>
+          <ActionForm action={verifyPaymentAction} successMessage="Bukti ditolak. Penghuni dapat melihat alasannya." className="mt-3 space-y-2">
+            <input type="hidden" name="payment_id" value={item.id} />
+            <input type="hidden" name="decision" value="reject" />
+            <label className="label text-sm" htmlFor={`reason-${item.id}`}>Alasan penolakan</label>
+            <textarea id={`reason-${item.id}`} name="reject_reason" className="input" required rows={2} />
+            <SubmitButton className="btn btn-danger w-full">Kirim penolakan</SubmitButton>
+          </ActionForm>
+        </details>
+      </>}
+    </article>
   );
 }

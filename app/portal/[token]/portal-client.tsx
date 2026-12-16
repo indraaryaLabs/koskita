@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { uploadPortalProof } from "@/lib/upload-client";
@@ -11,11 +12,15 @@ export function PortalPayForm({
   token,
   invoiceId,
   remaining,
+  allowQris,
 }: {
   token: string;
   invoiceId: string;
   remaining: number;
+  allowQris: boolean;
 }) {
+  const router = useRouter();
+  const [method, setMethod] = useState("transfer");
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [amount, setAmount] = useState(String(remaining));
@@ -26,6 +31,11 @@ export function PortalPayForm({
       toast.error("Pilih gambar bukti transfer atau QRIS.");
       return;
     }
+    const paid = Number(amount.replace(/[^\d]/g, ""));
+    if (!Number.isSafeInteger(paid) || paid < 1 || paid > remaining) {
+      toast.error("Nominal harus lebih dari nol dan tidak boleh melebihi sisa tagihan.");
+      return;
+    }
     setBusy(true);
     try {
       const path = await uploadPortalProof(token, file);
@@ -34,8 +44,8 @@ export function PortalPayForm({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           invoice_id: invoiceId,
-          amount: Number(amount.replace(/[^\d]/g, "")) || 0,
-          method: "transfer",
+          amount: paid,
+          method,
           proof_path: path,
         }),
       });
@@ -43,9 +53,9 @@ export function PortalPayForm({
       if (!res.ok || !body.ok) {
         throw new Error(body.error ?? "Gagal mengirim");
       }
-      toast.success("Bukti terkirim! Kwitansi keluar setelah pemilik mem-verifikasi.");
+      toast.success("Bukti terkirim. Kwitansi tersedia setelah verifikasi.");
       setFile(null);
-      window.location.reload();
+      router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Gagal kirim bukti.");
     } finally {
@@ -70,8 +80,15 @@ export function PortalPayForm({
           Sisa tagihan {formatRupiah(remaining)} — boleh diisi sebagian.
         </p>
       </div>
+      {allowQris && <label className="block">
+        <span className="label">Metode pembayaran</span>
+        <select className="input" value={method} onChange={(event) => setMethod(event.target.value)}>
+          <option value="transfer">Transfer bank</option>
+          <option value="qris">QRIS</option>
+        </select>
+      </label>}
       <label className="block">
-        <span className="label">Unggah bukti transfer/QRIS</span>
+        <span className="label">Bukti pembayaran</span>
         <input
           type="file"
           required
@@ -95,6 +112,7 @@ const STATUS_LABEL: Record<string, string> = { baru: "Baru", diproses: "Diproses
 /** Form lapor kerusakan + daftar status laporan milik penghuni ini. */
 export function PortalReportForm({ token, tickets }: { token: string; tickets: TicketRow[] }) {
   const [busy, setBusy] = useState(false);
+  const router = useRouter();
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -122,7 +140,7 @@ export function PortalReportForm({ token, tickets }: { token: string; tickets: T
       if (!res.ok || !body.ok) throw new Error(body.error ?? "Gagal mengirim");
       toast.success("Laporan terkirim. Pemilik akan memperbaruinya.");
       formEl.reset();
-      window.location.reload();
+      router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Gagal mengirim laporan.");
     } finally {

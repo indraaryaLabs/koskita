@@ -24,6 +24,11 @@ export function invoiceDisplay(
   return { label: `Telat ${Math.abs(diffDays)} hari`, tone: "late" };
 }
 
+export function invoiceBalance(invoice: { total_idr: number; paid_idr: number }): number {
+  // The stored total already includes any late-fee line item.
+  return Math.max(Number(invoice.total_idr) - Number(invoice.paid_idr), 0);
+}
+
 export function formatRupiah(value: number | null | undefined): string {
   if (value == null || Number.isNaN(value)) return "Rp0";
   return new Intl.NumberFormat("id-ID", {

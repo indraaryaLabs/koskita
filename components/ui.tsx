@@ -1,3 +1,4 @@
+import { Check, Clock3, Pencil, Circle } from "lucide-react";
 import { formatRupiah } from "@/lib/constants";
 
 /** Angka uang 24–32px berat 600, tabular-nums (PRD bagian 8) */
@@ -37,6 +38,7 @@ export function StatusBadge({
   label: string;
   tone: "paid" | "due" | "late" | "draft" | "vacant";
 }) {
+  const Icon = tone === "paid" ? Check : tone === "late" || tone === "due" ? Clock3 : tone === "draft" ? Pencil : Circle;
   const bgMap: Record<string, string> = {
     paid: "var(--color-paid-soft)",
     due: "var(--color-due-soft)",
@@ -53,7 +55,7 @@ export function StatusBadge({
   };
   return (
     <span className="badge" style={{ background: bgMap[tone], color: fgMap[tone] }}>
-      {tone === "paid" ? "✔" : tone === "late" ? "⏰" : tone === "draft" ? "✎" : "•"} {label}
+      <Icon size={12} strokeWidth={2.6} aria-hidden /> {label}
     </span>
   );
 }

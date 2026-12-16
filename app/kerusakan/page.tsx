@@ -2,7 +2,7 @@ import { OwnerShell } from "@/components/owner-shell";
 import { EmptyState, StatusBadge } from "@/components/ui";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { updateTicketAction, chargeTicketAction } from "@/app/actions";
-import { getOwnerContext, sb, sbAdmin } from "@/lib/supabase";
+import { getOwnerContext, sb } from "@/lib/supabase";
 import { formatTanggal, TICKET_LABEL } from "@/lib/constants";
 import { Wrench } from "lucide-react";
 import { ChargeForm } from "./charge-form";
@@ -32,27 +32,26 @@ export default async function KerusakanPage() {
   const ctx = await getOwnerContext();
   const client = await sb();
   if (!client || !ctx?.org) {
-    return <OwnerShell title="Kerusakan" requireOrg={false}><></></OwnerShell>;
+    return <OwnerShell title="Perbaikan" requireOrg={false}><></></OwnerShell>;
   }
 
   const res = await client
     .from("tickets")
-    .select("*, room:rooms(name), tenant:tenants(name, phone_e164)")
+    .select("*, room:rooms(name), tenant:tenants(name, phone_e164), property:properties!inner(org_id)")
+    .eq("property.org_id", ctx.org.orgId)
     .order("created_at", { ascending: false })
     .limit(50);
   const tickets = (res.data ?? []) as unknown as TicketRow[];
   const propertyId = (((await client.from("properties").select("id,name").limit(1).maybeSingle()).data as { id: string } | null)?.id) ?? "";
 
-  const admin = sbAdmin();
   const photoUrls = new Map<string, string>();
   for (const t of tickets.filter((x) => x.photo_path)) {
-    if (!admin) break;
-    const { data } = await admin.storage.from("private-files").createSignedUrl(t.photo_path as string, 600);
+    const { data } = await client.storage.from("private-files").createSignedUrl(t.photo_path as string, 600);
     if (data) photoUrls.set(t.id, data.signedUrl);
   }
 
   return (
-    <OwnerShell title="Kerusakan">
+    <OwnerShell title="Perbaikan" description="Tinjau laporan penghuni dan perbarui status pengerjaan.">
       <div className="max-w-4xl space-y-3">
         {tickets.length === 0 ? (
           <EmptyState

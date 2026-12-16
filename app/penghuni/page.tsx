@@ -1,3 +1,4 @@
+import { PortalLinkActions } from "@/components/remind-button";
 import { OwnerShell } from "@/components/owner-shell";
 import { EmptyState } from "@/components/ui";
 import { getOwnerContext, sb } from "@/lib/supabase";
@@ -24,7 +25,8 @@ type Row = {
   } | null;
 };
 
-export default async function PenghuniPage() {
+export default async function PenghuniPage({ searchParams }: { searchParams: Promise<{ kamar?: string }> }) {
+  const { kamar } = await searchParams;
   const ctx = await getOwnerContext();
   const client = await sb();
   if (!client || !ctx?.org) {
@@ -34,8 +36,9 @@ export default async function PenghuniPage() {
   const { data, error } = await client
     .from("tenants")
     .select(
-      `*, lease:leases(room:rooms(name, price_idr))`,
+      "id, name, phone_e164, portal_token",
     )
+    .eq("org_id", ctx.org.orgId)
     .is("archived_at", null)
     .order("name");
 
@@ -71,9 +74,9 @@ export default async function PenghuniPage() {
   const rows = (data ?? []) as unknown as Row[];
 
   return (
-    <OwnerShell title="Penghuni & kontrak">
+    <OwnerShell title="Penghuni & kontrak" description="Kelola kontrak sewa dan bagikan akses portal ke penghuni.">
       <div className="max-w-4xl space-y-6">
-        <AddTenantSection />
+        <AddTenantSection roomId={kamar} />
 
         {rows.length === 0 ? (
           <EmptyState
@@ -110,9 +113,7 @@ export default async function PenghuniPage() {
                       {lease.period_months} bulan · Masuk {lease.start_date}
                     </p>
                   )}
-                  <p className="mt-2 break-all text-xs" style={{ color: "var(--color-ink-muted)" }}>
-                    Tautan portal: <code>/portal/{t.portal_token}</code>
-                  </p>
+                  <div className="mt-3"><PortalLinkActions token={t.portal_token} phone={t.phone_e164} /></div>
                 </div>
               );
             })}
