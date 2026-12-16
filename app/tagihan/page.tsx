@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { FileText } from "lucide-react";
 import { OwnerShell } from "@/components/owner-shell";
-import { EmptyState, Money } from "@/components/ui";
+import { EmptyState } from "@/components/ui";
 import { ActionForm, SubmitButton } from "@/components/action-form";
+import { PaymentReview } from "@/components/payment-review";
 import { InvoiceList, InvoiceTabs, invoiceTabs } from "@/components/invoice-list";
 import { getOwnerContext, sb } from "@/lib/supabase";
 import { listOpenInvoices, displayFor } from "@/lib/data";
@@ -70,19 +71,21 @@ export default async function TagihanPage({ searchParams }: { searchParams: Prom
   return (
     <OwnerShell title="Tagihan" description="Periksa bukti bayar, pantau tagihan berjalan, dan buka riwayat pelunasan.">
       <InvoiceTabs view={view} path="/tagihan" pending={pending.count ?? 0} />
-      {failed ? <EmptyState title="Tagihan belum dapat dimuat" description="Muat ulang halaman untuk mencoba lagi." /> : view === "bukti" ? (
-        pendingRows.length ? <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {pendingRows.map((item) => <ProofCard key={item.id} item={item} owner={owner} proofUrl={proofUrls.get(item.proof_path || "")} />)}
-        </div> : <EmptyState title="Tidak ada bukti menunggu" description="Bukti yang dikirim dari portal penghuni akan muncul di sini." />
-      ) : rows.length ? <InvoiceList rows={rows} /> : (
-        <EmptyState title={view === "lunas" ? "Belum ada tagihan lunas" : view === "draft" ? "Tidak ada draf" : "Tidak ada tagihan terbuka"}
-          description={page > 1 ? "Kembali ke halaman sebelumnya untuk melihat tagihan." : "Tagihan baru muncul mengikuti jadwal kontrak dan aturan tempat kos."} />
-      )}
-      {view && (page > 1 || page * pageSize < (total ?? 0)) && <nav aria-label="Halaman tagihan" className="mt-4 flex flex-wrap items-center gap-2">
-        {page > 1 && <Link className="btn btn-ghost" href={`?lihat=${view}&halaman=${page - 1}`}>Sebelumnya</Link>}
-        <span className="text-sm text-ink-muted">Halaman {page}</span>
-        {page * pageSize < (total ?? 0) && <Link className="btn btn-ghost" href={`?lihat=${view}&halaman=${page + 1}`}>Berikutnya</Link>}
-      </nav>}
+      <div className="filter-view" key={`${view}-${page}`}>
+        {failed ? <EmptyState title="Tagihan belum dapat dimuat" description="Muat ulang halaman untuk mencoba lagi." /> : view === "bukti" ? (
+          pendingRows.length ? <div className="card proof-queue">
+            {pendingRows.map((item) => <ProofCard key={item.id} item={item} owner={owner} proofUrl={proofUrls.get(item.proof_path || "")} />)}
+          </div> : <EmptyState title="Tidak ada bukti menunggu" description="Bukti yang dikirim dari portal penghuni akan muncul di sini." />
+        ) : rows.length ? <InvoiceList rows={rows} /> : (
+          <EmptyState title={view === "lunas" ? "Belum ada tagihan lunas" : view === "draft" ? "Tidak ada draf" : "Tidak ada tagihan terbuka"}
+            description={page > 1 ? "Kembali ke halaman sebelumnya untuk melihat tagihan." : "Tagihan baru muncul mengikuti jadwal kontrak dan aturan tempat kos."} />
+        )}
+        {view && (page > 1 || page * pageSize < (total ?? 0)) && <nav aria-label="Halaman tagihan" className="mt-4 flex flex-wrap items-center gap-2">
+          {page > 1 && <Link className="btn btn-ghost" href={`?lihat=${view}&halaman=${page - 1}`}>Sebelumnya</Link>}
+          <span className="text-sm text-ink-muted">Halaman {page}</span>
+          {page * pageSize < (total ?? 0) && <Link className="btn btn-ghost" href={`?lihat=${view}&halaman=${page + 1}`}>Berikutnya</Link>}
+        </nav>}
+      </div>
     </OwnerShell>
   );
 }
@@ -90,12 +93,10 @@ export default async function TagihanPage({ searchParams }: { searchParams: Prom
 function ProofCard({ item, proofUrl, owner }: { item: PendingRow; proofUrl?: string; owner: boolean }) {
   const method = item.method === "transfer" ? "Transfer" : item.method === "qris" ? "QRIS" : "Tunai";
   return (
-    <article className="card space-y-3 p-4">
-      <div>
-        <Link className="font-extrabold text-primary" href={`/tagihan/${item.invoice.id}`}>{item.invoice.lease?.tenant?.name ?? item.invoice.number}</Link>
-        <p className="text-sm text-ink-muted">Kamar {item.invoice.lease?.room?.name ?? "—"} · {method} · {formatTanggal(item.paid_on)}</p>
-      </div>
-      <Money value={item.amount_idr} size="lg" />
+    <PaymentReview title={item.invoice.lease?.tenant?.name ?? item.invoice.number}
+      detail={`Kamar ${item.invoice.lease?.room?.name ?? "—"} · ${method} · ${formatTanggal(item.paid_on)}`}
+      amount={item.amount_idr}>
+      <Link className="text-action" href={`/tagihan/${item.invoice.id}`}>Tagihan {item.invoice.number}</Link>
       {proofUrl ? <a href={proofUrl} target="_blank" rel="noreferrer" className="btn btn-ghost w-full"><FileText size={17} aria-hidden /> Buka bukti bayar</a> :
         <p className="text-sm text-ink-muted">{item.proof_path ? "Bukti belum bisa dibuka. Muat ulang halaman." : "Tidak ada lampiran bukti."}</p>}
       {owner && (!item.proof_path || proofUrl) && <>
@@ -115,6 +116,6 @@ function ProofCard({ item, proofUrl, owner }: { item: PendingRow; proofUrl?: str
           </ActionForm>
         </details>
       </>}
-    </article>
+    </PaymentReview>
   );
 }

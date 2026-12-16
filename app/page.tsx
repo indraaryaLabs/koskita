@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
-import { UserRoundPlus } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { OwnerShell } from "@/components/owner-shell";
 import { Dashboard, makeAttentionRow, roomStates } from "@/components/dashboard";
+import { loadCashEntries, recentDays, summarizeCash } from "@/lib/cash-ledger";
 import { Landing } from "@/components/landing";
 import { missingEnv, sb, getOwnerContext } from "@/lib/supabase";
 import { listOpenInvoices, listRoomOverview, getPrimaryProperty, groupForToday, buildWaLink, fillTemplate, DEFAULT_TEMPLATES } from "@/lib/data";
@@ -23,13 +24,23 @@ export default async function RingkasanPage() {
 
   const today = todayISO();
   const orgId = ctx.org.orgId;
-  const [rows, pending, rooms, property, income] = await Promise.all([
+  const caretaker = ctx.org.role === "caretaker";
+  const monthStart = `${today.slice(0, 7)}-01`;
+  const days = recentDays(today);
+  const firstDay = days[0] < monthStart ? days[0] : monthStart;
+  const [rows, pending, rooms, property, payments, expenses] = await Promise.all([
     listOpenInvoices(client, orgId),
     client.from("payments").select("id, invoice:invoices!inner(property:properties!inner(org_id))", { count: "exact", head: true }).eq("invoice.property.org_id", orgId).eq("status", "pending"),
     listRoomOverview(client, today, orgId),
     getPrimaryProperty(client, orgId),
-    client.from("payments").select("amount_idr, invoice:invoices!inner(property:properties!inner(org_id))").eq("invoice.property.org_id", orgId).eq("status", "verified").gte("paid_on", `${today.slice(0, 7)}-01`).lte("paid_on", today),
+    loadCashEntries(client, orgId, firstDay, today, "income"),
+    caretaker ? null : loadCashEntries(client, orgId, firstDay, today, "expense"),
   ]);
+  const income = summarizeCash(payments, days, monthStart);
+  const expense = summarizeCash(expenses, days, monthStart);
+  const cashDays = income.month === null || (!caretaker && expense.month === null) ? null : days.map((day) => ({
+    day, income: income.daily.get(day) ?? 0, expense: expense.daily.get(day) ?? 0,
+  }));
   const { late, dueToday, dueSoon } = groupForToday(rows, today);
   const req = await headers();
   const host = req.get("host");
@@ -52,11 +63,12 @@ export default async function RingkasanPage() {
   });
 
   return (
-    <OwnerShell title="Ringkasan" description={formatTanggal(today)} action={<Link href="/penghuni#tambah-penghuni" className="btn btn-primary"><UserRoundPlus size={18} aria-hidden /> Tambah penghuni</Link>}>
-      <Dashboard today={today} monthIncome={(income.data ?? []).reduce((sum, p) => sum + Number(p.amount_idr), 0)}
-        openBalance={rows.reduce((sum, row) => sum + invoiceBalance(row), 0)} pendingCount={pending.count ?? 0}
+    <OwnerShell title="Buku kas" description={formatTanggal(today)}
+      action={<Link href="/tagihan" className="btn btn-primary">Buka tagihan <ArrowUpRight size={17} aria-hidden /></Link>}>
+      <Dashboard today={today} monthIncome={income.month} monthExpense={expense.month} cashDays={cashDays}
+        openBalance={rows.reduce((sum, row) => sum + invoiceBalance(row), 0)} pendingCount={pending.count}
         occupied={rooms.filter((room) => room.status === "terisi").length} totalRooms={rooms.length} roomsByState={roomStates(rooms)}
-        rows={attention} caretaker={ctx.org.role === "caretaker"} />
+        rows={attention} caretaker={caretaker} />
     </OwnerShell>
   );
 }

@@ -1,8 +1,6 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowRight, Building2 } from "lucide-react";
-import { SideNav, BottomNav } from "@/components/nav";
-import { Brand } from "@/components/brand";
+import { WorkspaceNav, BottomNav } from "@/components/nav";
+import { WorkspaceMotion } from "@/components/workspace-motion";
 import { EmptyState } from "@/components/ui";
 import { getOwnerContext, missingEnv } from "@/lib/supabase";
 
@@ -21,15 +19,10 @@ export function WorkspaceShell({ children, title, description, action, demo, wor
   return (
     <div className="workspace">
       <a className="skip-link" href="#workspace-main">Lewati ke konten</a>
-      <SideNav workspace={workspace} email={email} demo={demo} caretaker={caretaker} />
-      <div className="workspace-body">
-        <div className="workspace-top">
-          <Brand className="workspace-mobile-brand" />
-          <div className="workspace-context"><Building2 size={17} aria-hidden /> <span>{workspace || "KosKita"}</span></div>
-          {demo ? <Link className="demo-entry" href="/login?mode=daftar">Buat akun <ArrowRight size={15} aria-hidden /></Link> : <div className="workspace-role">{caretaker ? "Pengelola" : "Pemilik"}</div>}
-        </div>
-        <main id="workspace-main" className="workspace-main">
-          {demo && <div className="demo-notice"><span /> Mode demo · data contoh</div>}
+      <WorkspaceNav workspace={workspace} email={email} demo={demo} caretaker={caretaker} />
+      <main id="workspace-main" className="workspace-main">
+        <WorkspaceMotion>
+          {demo && <p className="demo-notice">{workspace} <span>·</span> Data contoh</p>}
           <header className="workspace-heading">
             <div>
               <h1>{title}</h1>
@@ -38,8 +31,8 @@ export function WorkspaceShell({ children, title, description, action, demo, wor
             {action}
           </header>
           {children}
-        </main>
-      </div>
+        </WorkspaceMotion>
+      </main>
       <BottomNav demo={demo} />
     </div>
   );

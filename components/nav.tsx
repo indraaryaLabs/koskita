@@ -2,77 +2,59 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutGrid, DoorOpen, ReceiptText, ChartNoAxesCombined, Menu, UsersRound, Wrench, Wallet, Settings2, LogOut, Layers3, ChevronRight, CircleHelp } from "lucide-react";
+import { ArrowUpRight, BookOpen, ChevronDown, DoorOpen, Ellipsis, LogOut, ReceiptText, UsersRound } from "lucide-react";
 import { Brand } from "@/components/brand";
 
-const items = [
-  { href: "/", label: "Ringkasan", icon: LayoutGrid },
-  { href: "/kamar", label: "Kamar", icon: DoorOpen },
-  { href: "/penghuni", label: "Penghuni", icon: UsersRound },
-  { href: "/tagihan", label: "Tagihan", icon: ReceiptText },
-  { href: "/laporan", label: "Laporan", icon: ChartNoAxesCombined },
-];
-
-const options = [
-  { href: "/kerusakan", label: "Perbaikan", icon: Wrench },
-  { href: "/pengeluaran", label: "Pengeluaran", icon: Wallet },
-  { href: "/pengaturan", label: "Pengaturan", icon: Settings2 },
-];
-
-const mobileItems = [items[0], items[1], items[2], items[3], { href: "/lainnya", label: "Lainnya", icon: Menu }];
+const ledger = { href: "/", label: "Buku kas", icon: BookOpen };
+const invoices = { href: "/tagihan", label: "Tagihan", icon: ReceiptText };
+const rooms = { href: "/kamar", label: "Kamar", icon: DoorOpen };
+const tenants = { href: "/penghuni", label: "Penghuni", icon: UsersRound };
+const more = { href: "/lainnya", label: "Lainnya", icon: Ellipsis };
+const reports = { href: "/laporan", label: "Laporan" };
+const morePaths = ["/kerusakan", "/pengeluaran", "/pengaturan", "/checkout", "/paket"];
+const demoItems = [ledger, invoices, rooms].map((item) => ({ ...item, href: item.href === "/" ? "/demo" : `/demo${item.href}` }));
 
 function isActive(path: string, href: string) {
-  return path === href || (href !== "/" && path.startsWith(`${href}/`));
+  return path === href || (href !== "/" && href !== "/demo" && path.startsWith(`${href}/`));
+}
+
+function currentLink(path: string, href: string, onMobile = false) {
+  if (isActive(path, href)) return "page";
+  if (href === more.href && (onMobile ? [...morePaths, reports.href] : morePaths).some((item) => isActive(path, item))) return "location";
+  return undefined;
 }
 
 export function BottomNav({ demo }: { demo?: boolean }) {
   const path = usePathname();
-  const inMore = [...options, items[4], { href: "/checkout" }, { href: "/paket" }].some(({ href }) => isActive(path, href));
-  const demoItems = [
-    { href: "/demo", label: "Ringkasan", icon: LayoutGrid },
-    { href: "/demo/kamar", label: "Kamar", icon: DoorOpen },
-    { href: "/demo/tagihan", label: "Tagihan", icon: ReceiptText },
-  ];
   return (
-    <nav aria-label="Menu utama" className="mobile-nav" style={demo ? { gridTemplateColumns: "repeat(3, 1fr)" } : undefined}>
-      {(demo ? demoItems : mobileItems).map(({ href, label, icon: Icon }) => {
-        const active = demo ? path === href : isActive(path, href) || (href === "/lainnya" && inMore);
-        return <Link key={href} href={href} aria-current={active ? "page" : undefined}><Icon size={20} aria-hidden /><span>{label}</span></Link>;
-      })}
+    <nav aria-label="Menu utama" className={`mobile-nav${demo ? " mobile-nav-demo" : ""}`}>
+      {(demo ? demoItems : [ledger, invoices, rooms, tenants, more]).map(({ href, label, icon: Icon }) => (
+        <Link key={href} href={href} aria-current={currentLink(path, href, true)}><Icon size={19} strokeWidth={1.8} aria-hidden /><span>{label}</span></Link>
+      ))}
     </nav>
   );
 }
 
-export function SideNav({ workspace, email, demo, caretaker }: { workspace?: string; email?: string; demo?: boolean; caretaker?: boolean }) {
+export function WorkspaceNav({ workspace, email, demo, caretaker }: { workspace?: string; email?: string; demo?: boolean; caretaker?: boolean }) {
   const path = usePathname();
-  function navItem({ href, label, icon: Icon }: (typeof items)[number]) {
-    const active = demo ? path === href : isActive(path, href);
-    return <Link key={href} href={href} aria-current={active ? "page" : undefined}><Icon size={19} aria-hidden /><span>{label}</span>{active && <ChevronRight className="nav-chevron" size={16} aria-hidden />}</Link>;
-  }
-
+  const items = demo ? demoItems : [ledger, invoices, rooms, tenants, ...(!caretaker ? [reports] : []), more];
   return (
-    <aside className="side-nav">
-      <Brand />
-      <div className="workspace-identity">
-        <span className="workspace-symbol"><Layers3 size={17} aria-hidden /></span>
-        <div><strong>{workspace || "KosKita"}</strong><small>{demo ? "Data contoh" : caretaker ? "Akun pengelola" : "Ruang kerja"}</small></div>
+    <header className="workspace-bar">
+      <div className="workspace-bar-inner">
+        <Brand href={demo ? "/demo" : "/"} />
+        <nav aria-label="Menu utama" className="workspace-nav">
+          {items.map(({ href, label }) => <Link key={href} href={href} aria-current={currentLink(path, href)}>{label}</Link>)}
+        </nav>
+        {demo ? <Link className="demo-entry" href="/login?mode=daftar">Buat akun <ArrowUpRight size={15} aria-hidden /></Link> : email ? (
+          <details className="workspace-account" key={path}>
+            <summary><span>{workspace || "Akun"}</span><ChevronDown size={15} aria-hidden /></summary>
+            <div className="workspace-account-menu">
+              <p>{email}<small>{caretaker ? "Pengelola" : "Pemilik"}</small></p>
+              <form action="/signout" method="post"><button type="submit"><LogOut size={16} aria-hidden /> Keluar</button></form>
+            </div>
+          </details>
+        ) : <Link className="demo-entry" href="/login">Masuk <ArrowUpRight size={15} aria-hidden /></Link>}
       </div>
-      <nav aria-label="Menu utama" className="side-links">
-        <p>Operasional</p>
-        {demo
-          ? [{ ...items[0], href: "/demo" }, { ...items[1], href: "/demo/kamar" }, { ...items[3], href: "/demo/tagihan" }].map(navItem)
-          : items.filter(({ href }) => !caretaker || href !== "/laporan").map(navItem)}
-        {!demo && <><p>Manajemen</p>{options.filter(({ href }) => !caretaker || href === "/kerusakan").map(navItem)}{navItem({ href: "/lainnya", label: "Menu lainnya", icon: Menu })}</>}
-      </nav>
-      <div className="side-account">
-        {demo ? <Link href="/login?mode=daftar" className="btn btn-primary">Buat akun <ChevronRight size={16} aria-hidden /></Link> : email ? (
-          <>
-            <span className="account-avatar" aria-hidden>{email[0]?.toUpperCase()}</span>
-            <span className="account-email">{email}</span>
-            <form action="/signout" method="post"><button className="icon-button" aria-label="Keluar" title="Keluar"><LogOut size={17} aria-hidden /></button></form>
-          </>
-        ) : <Link href="/login" className="btn btn-ghost"><CircleHelp size={17} aria-hidden /> Masuk</Link>}
-      </div>
-    </aside>
+    </header>
   );
 }

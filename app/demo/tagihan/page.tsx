@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { PaymentReview } from "@/components/payment-review";
 import { WorkspaceShell } from "@/components/owner-shell";
 import { InvoiceList, InvoiceTabs, invoiceTabs, type InvoiceListRow } from "@/components/invoice-list";
 import { makeAttentionRow } from "@/components/dashboard";
@@ -23,7 +25,18 @@ export default async function DemoTagihan({ searchParams }: { searchParams: Prom
   return (
     <WorkspaceShell demo workspace="Kos Taman Sore" title="Tagihan" description="Pilih tab untuk melihat status dan contoh bukti pembayaran.">
       <InvoiceTabs path="/demo/tagihan" view={view} pending={2} />
-      <InvoiceList rows={samples[view]} />
+      <div className="filter-view" key={view}>
+        {view === "bukti" ? (
+          <div className="card proof-queue">
+            {samples.bukti.map((item, index) => (
+              <PaymentReview key={item.id} title={item.title} detail={item.detail} amount={item.amount}>
+                <p className="text-sm text-ink-muted">Menunggu verifikasi. Lampiran bukti tersedia pada tagihan sungguhan.</p>
+                <Link className="text-action" href={`/demo/tagihan#tagihan-${index === 0 ? "1" : "3"}`}>Lihat tagihan terkait</Link>
+              </PaymentReview>
+            ))}
+          </div>
+        ) : <InvoiceList rows={samples[view]} />}
+      </div>
     </WorkspaceShell>
   );
 }

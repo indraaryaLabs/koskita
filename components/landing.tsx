@@ -23,8 +23,7 @@ export function Landing() {
       <main className="marketing-main">
         <section className="marketing-hero">
           <div className="marketing-copy">
-            <p className="marketing-kicker"><span /> Manajemen kos</p>
-            <h1>Kelola kos<br className="hero-break" /> dalam satu<br className="hero-break" /> tempat<span>.</span></h1>
+            <h1>Urus kamar, penghuni, dan tagihan<span>.</span></h1>
             <p className="marketing-description">Dari kamar kosong sampai tagihan lunas. Pantau penghuni, cek bukti bayar, dan tangani perbaikan langsung dari HP.</p>
             <div className="marketing-actions">
               <Link href="/demo" className="btn btn-primary">Coba demo <ArrowRight size={19} aria-hidden /></Link>
@@ -33,11 +32,6 @@ export function Landing() {
           </div>
           <div className="marketing-visual">
             <Image src="/koskita-courtyard.webp" alt="Halaman dalam kos dua lantai dengan tanaman tropis" fill priority sizes="(max-width: 800px) 100vw, 49vw" />
-            <div className="hero-preview-card">
-              <div className="hero-preview-heading"><DoorOpen size={18} aria-hidden /><span>Status kamar</span><small>Contoh</small></div>
-              <div className="hero-preview-data"><strong>12<span>/16</span></strong><span>Kamar terisi</span></div>
-              <div className="hero-preview-progress"><span /></div>
-            </div>
           </div>
         </section>
         <section className="marketing-features" id="fitur" aria-label="Fitur KosKita">
